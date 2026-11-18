@@ -1,68 +1,65 @@
 "use client";
 
 import React, { useState, ClipboardEvent } from "react";
-import { ClipboardPaste, AlertCircle, Sparkles, Trash2, ArrowRight } from "lucide-react";
-import { parsePastedText } from "@/lib/parser";
-import { ParsedDataResult } from "@/types/dataset";
+import { ClipboardPaste, AlertCircle, Sparkles, Trash2, ArrowRight, Loader2 } from "lucide-react";
+import { processTextWithWorker } from "@/lib/worker-client";
+import { generateMockDataTSV } from "@/lib/mock-data";
+import type { WorkerResult } from "@/types/dataset";
 import { Button } from "@/components/ui/button";
 
 interface PasteZoneProps {
-  onDataLoaded: (data: ParsedDataResult) => void;
+  onWorkerResult: (result: WorkerResult) => void;
   isLoading?: boolean;
 }
 
-const SAMPLE_DATA = `Company\tRegion\tCategory\tMonthly_Revenue\tOperating_Cost\tMargin_Pct\tStatus
-CompA\tBangkok\tSoftware\t1450000\t890000\t38.6%\tActive
-CompB\tChiang Mai\tHardware\t920000\t650000\t29.3%\tActive
-CompC\tPhuket\tConsulting\t2100000\t1150000\t45.2%\tPending
-CompD\tRayong\tManufacturing\t3400000\t2800000\t17.6%\tActive
-CompE\tKhon Kaen\tLogistics\t1150000\t920000\t20.0%\tReview
-CompF\tBangkok\tFintech\t4800000\t2100000\t56.3%\tActive
-CompG\tChonburi\tRetail\t780000\t640000\t17.9%\tInactive
-CompH\tBangkok\tHealthcare\t2950000\t1800000\t39.0%\tActive
-CompI\tSongkhla\tEnergy\t5200000\t4100000\t21.2%\tActive
-CompJ\tBangkok\tE-commerce\t1880000\t1420000\t24.5%\tActive
-CompK\tNonthaburi\tEducation\t620000\t410000\t33.9%\tActive
-CompL\tPathum Thani\tAutomotive\t3100000\t2600000\t16.1%\tActive`;
-
-export function PasteZone({ onDataLoaded, isLoading = false }: PasteZoneProps) {
+export function PasteZone({ onWorkerResult, isLoading = false }: PasteZoneProps) {
   const [text, setText] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleProcessText = (rawText: string) => {
+  const handleProcessText = async (rawText: string) => {
     if (!rawText.trim()) {
       setErrorMessage("กรุณาวางข้อมูลก่อนกดประมวลผล");
       return;
     }
-
     try {
+      setParsing(true);
       setErrorMessage(null);
-      const result = parsePastedText(rawText);
-      onDataLoaded(result);
+      setProgress({ stage: "เริ่มต้น…", pct: 0 });
+
+      const result = await processTextWithWorker(rawText, (stage, pct) => {
+        setProgress({ stage, pct });
+      });
+
+      onWorkerResult(result);
     } catch (err: any) {
       setErrorMessage(err.message || "ไม่สามารถอ่านรูปแบบข้อมูลที่วางได้");
+    } finally {
+      setParsing(false);
+      setProgress(null);
     }
   };
 
   const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const pastedData = e.clipboardData.getData("text");
     if (pastedData && pastedData.trim().length > 0) {
-      // Auto parse on paste if looks like table
-      setTimeout(() => {
-        handleProcessText(pastedData);
-      }, 50);
+      setTimeout(() => handleProcessText(pastedData), 50);
     }
   };
 
-  const loadSample = () => {
-    setText(SAMPLE_DATA);
-    handleProcessText(SAMPLE_DATA);
+  const loadMockData = async () => {
+    const tsv = generateMockDataTSV(5000);
+    setText(tsv.split("\n").slice(0, 3).join("\n") + "\n… (5,000 rows generated)");
+    await handleProcessText(tsv);
   };
 
   const handleClear = () => {
     setText("");
     setErrorMessage(null);
   };
+
+  const isBusy = isLoading || parsing;
 
   return (
     <div className="w-full flex flex-col gap-3">
@@ -78,14 +75,15 @@ export function PasteZone({ onDataLoaded, isLoading = false }: PasteZoneProps) {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={loadSample}
+              onClick={loadMockData}
+              disabled={isBusy}
               className="h-7 text-xs text-sky-700 hover:text-sky-800 hover:bg-sky-100/60 gap-1 px-2"
-              title="ลองใส่ข้อมูลตัวอย่าง Mock Data"
+              title="สร้างข้อมูล Mock 5,000 แถว แล้วรันผ่าน Worker ทันที"
             >
               <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-              ลองข้อมูลตัวอย่าง
+              ทดสอบ 5,000 แถว
             </Button>
-            {text && (
+            {text && !isBusy && (
               <Button
                 type="button"
                 variant="ghost"
@@ -100,36 +98,50 @@ export function PasteZone({ onDataLoaded, isLoading = false }: PasteZoneProps) {
           </div>
         </div>
 
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onPaste={handlePaste}
-          placeholder="คลิกที่นี่แล้วกด Ctrl+V (หรือ ⌘+V บน Mac) เพื่อวางตารางข้อมูลได้ทันที..."
-          rows={7}
-          disabled={isLoading}
-          className="w-full bg-transparent text-xs font-mono text-slate-800 placeholder:text-slate-400 placeholder:font-sans focus:outline-none resize-none leading-relaxed"
-        />
+        {isBusy ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-8">
+            <Loader2 className="w-8 h-8 animate-spin text-sky-600" />
+            <p className="text-sm font-medium text-slate-700">{progress?.stage ?? "กำลังประมวลผล…"}</p>
+            <div className="w-full max-w-xs">
+              <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                <div
+                  className="bg-sky-500 h-1.5 rounded-full transition-all duration-300"
+                  style={{ width: `${progress?.pct ?? 0}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1 text-center">{progress?.pct ?? 0}% (Web Worker — UI ไม่กระตุก)</p>
+            </div>
+          </div>
+        ) : (
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onPaste={handlePaste}
+            placeholder="คลิกที่นี่แล้วกด Ctrl+V (หรือ ⌘+V บน Mac) เพื่อวางตารางข้อมูลได้ทันที..."
+            rows={7}
+            className="w-full bg-transparent text-xs font-mono text-slate-800 placeholder:text-slate-400 placeholder:font-sans focus:outline-none resize-none leading-relaxed"
+          />
+        )}
 
         <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-200/60">
           <span className="text-[11px] text-slate-500">
-            รองรับการคัดลอกจาก Google Sheets, Excel หรือตาราง HTML บนเว็บ
+            ประมวลผลผ่าน Web Worker — ข้อมูลไม่ออกจากเครื่องคุณ 🔒
           </span>
-
           <Button
             type="button"
             size="sm"
             onClick={() => handleProcessText(text)}
-            disabled={isLoading || !text.trim()}
+            disabled={isBusy || !text.trim()}
             className="h-8 text-xs bg-sky-600 hover:bg-sky-700 text-white gap-1.5"
           >
+            {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />}
             <span>นำเข้าข้อมูล</span>
-            <ArrowRight className="w-3.5 h-3.5" />
           </Button>
         </div>
       </div>
 
       {errorMessage && (
-        <div className="flex items-center gap-2 p-3 text-xs rounded-lg bg-red-50 text-red-700 border border-red-200 animate-in fade-in">
+        <div className="flex items-center gap-2 p-3 text-xs rounded-lg bg-red-50 text-red-700 border border-red-200">
           <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
           <span>{errorMessage}</span>
         </div>

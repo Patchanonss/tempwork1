@@ -2,18 +2,19 @@
 
 import React, { useState, useRef, DragEvent, ChangeEvent } from "react";
 import { UploadCloud, FileSpreadsheet, AlertCircle, Loader2 } from "lucide-react";
-import { parseFile } from "@/lib/parser";
-import { ParsedDataResult } from "@/types/dataset";
+import { processFileWithWorker } from "@/lib/worker-client";
+import type { WorkerResult } from "@/types/dataset";
 import { Button } from "@/components/ui/button";
 
 interface FileDropzoneProps {
-  onDataLoaded: (data: ParsedDataResult) => void;
+  onWorkerResult: (result: WorkerResult) => void;
   isLoading?: boolean;
 }
 
-export function FileDropzone({ onDataLoaded, isLoading = false }: FileDropzoneProps) {
+export function FileDropzone({ onWorkerResult, isLoading = false }: FileDropzoneProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [parsing, setParsing] = useState(false);
+  const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -31,20 +32,26 @@ export function FileDropzone({ onDataLoaded, isLoading = false }: FileDropzonePr
 
   const processFile = async (file: File) => {
     const extension = file.name.split(".").pop()?.toLowerCase();
-    if (!["xlsx", "xls", "csv"].includes(extension || "")) {
-      setErrorMessage("กรุณาอัปโหลดไฟล์นามสกุล .xlsx, .xls หรือ .csv เท่านั้น");
+    if (!["xlsx", "xls", "csv", "tsv"].includes(extension || "")) {
+      setErrorMessage("กรุณาอัปโหลดไฟล์นามสกุล .xlsx, .xls, .csv หรือ .tsv เท่านั้น");
       return;
     }
 
     try {
       setParsing(true);
       setErrorMessage(null);
-      const result = await parseFile(file);
-      onDataLoaded(result);
+      setProgress({ stage: "เริ่มต้น…", pct: 0 });
+
+      const result = await processFileWithWorker(file, (stage, pct) => {
+        setProgress({ stage, pct });
+      });
+
+      onWorkerResult(result);
     } catch (err: any) {
       setErrorMessage(err.message || "เกิดข้อผิดพลาดในการอ่านไฟล์");
     } finally {
       setParsing(false);
+      setProgress(null);
     }
   };
 
@@ -52,26 +59,19 @@ export function FileDropzone({ onDataLoaded, isLoading = false }: FileDropzonePr
     e.preventDefault();
     e.stopPropagation();
     setIsDragOver(false);
-
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const file = e.dataTransfer.files[0];
-      await processFile(file);
+      await processFile(e.dataTransfer.files[0]);
     }
   };
 
   const handleFileInputChange = async (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      const file = e.target.files[0];
-      await processFile(file);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
+      await processFile(e.target.files[0]);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
-  const triggerFileInput = () => {
-    fileInputRef.current?.click();
-  };
+  const triggerFileInput = () => fileInputRef.current?.click();
 
   const isBusy = isLoading || parsing;
 
@@ -86,14 +86,13 @@ export function FileDropzone({ onDataLoaded, isLoading = false }: FileDropzonePr
           isDragOver
             ? "border-sky-500 bg-sky-50/70 scale-[0.99]"
             : "border-slate-300 hover:border-sky-400 bg-slate-50/50 hover:bg-sky-50/30"
-        } ${isBusy ? "opacity-60 cursor-not-allowed" : ""}`}
+        } ${isBusy ? "opacity-70 cursor-not-allowed" : ""}`}
       >
         <input
           ref={fileInputRef}
           type="file"
-          accept=".xlsx,.xls,.csv"
+          accept=".xlsx,.xls,.csv,.tsv"
           onChange={handleFileInputChange}
-          className="hidden"
           style={{ display: "none" }}
           disabled={isBusy}
         />
@@ -115,27 +114,41 @@ export function FileDropzone({ onDataLoaded, isLoading = false }: FileDropzonePr
 
           <div>
             <h3 className="font-semibold text-slate-800 text-base">
-              {isBusy ? "กำลังอ่านข้อมูล..." : "ลากไฟล์มาวางที่นี่"}
+              {isBusy ? progress?.stage ?? "กำลังประมวลผล…" : "ลากไฟล์มาวางที่นี่"}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              รองรับไฟล์ <span className="font-medium text-slate-700">.xlsx, .xls, .csv</span> (สูงสุด 5,000–10,000 แถว)
+              รองรับ <span className="font-medium text-slate-700">.xlsx, .xls, .csv, .tsv</span>
             </p>
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isBusy}
-            className="mt-1 bg-white hover:bg-slate-100 border-slate-300 text-slate-700 text-xs"
-          >
-            เลือกไฟล์จากเครื่อง
-          </Button>
+          {/* Progress bar */}
+          {isBusy && progress && (
+            <div className="w-full mt-1">
+              <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                <div
+                  className="bg-sky-500 h-1.5 rounded-full transition-all duration-300"
+                  style={{ width: `${progress.pct}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1 text-center">{progress.pct}%</p>
+            </div>
+          )}
+
+          {!isBusy && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-1 bg-white hover:bg-slate-100 border-slate-300 text-slate-700 text-xs"
+            >
+              เลือกไฟล์จากเครื่อง
+            </Button>
+          )}
         </div>
       </div>
 
       {errorMessage && (
-        <div className="flex items-center gap-2 p-3 text-xs rounded-lg bg-red-50 text-red-700 border border-red-200 animate-in fade-in">
+        <div className="flex items-center gap-2 p-3 text-xs rounded-lg bg-red-50 text-red-700 border border-red-200">
           <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
           <span>{errorMessage}</span>
         </div>

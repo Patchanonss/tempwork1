@@ -4,44 +4,50 @@ import React, { useState } from "react";
 import { FileDropzone } from "./file-dropzone";
 import { PasteZone } from "./paste-zone";
 import { DataPreview } from "./data-preview";
-import { ParsedDataResult } from "@/types/dataset";
+import type { WorkerResult } from "@/types/dataset";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { UploadCloud, ClipboardPaste, SplitSquareVertical } from "lucide-react";
 
 export function DualInputContainer() {
-  const [dataset, setDataset] = useState<ParsedDataResult | null>(null);
+  const [result, setResult] = useState<WorkerResult | null>(null);
   const [activeTab, setActiveTab] = useState<string>("split");
 
-  const handleDataLoaded = (data: ParsedDataResult) => {
-    setDataset(data);
+  const handleWorkerResult = (r: WorkerResult) => {
+    setResult(r);
+    // Log to console for verification per Phase 2 checklist
+    console.group("🔒 Web Worker Evidence JSON");
+    console.log("Summary:", r.summary);
+    console.log("Masked Columns:", r.maskedColumns);
+    console.log("Masking Map:", r.maskingMap);
+    console.log("Evidence JSON:", r.evidenceJson);
+    console.log(`Evidence size: ~${(new TextEncoder().encode(JSON.stringify(r.evidenceJson)).byteLength / 1024).toFixed(1)} KB`);
+    console.log(`Processing time: ${r.processingMs}ms (Off Main Thread)`);
+    console.groupEnd();
   };
 
-  const handleReset = () => {
-    setDataset(null);
-  };
+  const handleReset = () => setResult(null);
 
   return (
     <div className="w-full flex flex-col gap-8">
-      {!dataset ? (
+      {!result ? (
         <div className="flex flex-col gap-6">
-          {/* Header instructions */}
+          {/* Header */}
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
             <div>
               <h2 className="text-xl font-bold text-slate-900 tracking-tight">
                 นำเข้าข้อมูล (Data Ingestion)
               </h2>
               <p className="text-sm text-slate-500 mt-1">
-                เลือกวิธีนำเข้าข้อมูลที่สะดวก: ลากไฟล์ Excel / CSV หรือกด Ctrl+V วางตารางจากเว็บ
+                ประมวลผลผ่าน Web Worker — ข้อมูลชื่อบริษัท/ลูกค้าจะถูก Mask อัตโนมัติก่อนออกจาก Parser 🔒
               </p>
             </div>
 
-            {/* View Mode Switcher */}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-auto">
               <TabsList className="bg-slate-200/70 p-1">
                 <TabsTrigger value="split" className="text-xs gap-1.5 px-3">
                   <SplitSquareVertical className="w-3.5 h-3.5" />
-                  แสดง 2 ช่องพร้อมกัน
+                  2 ช่องพร้อมกัน
                 </TabsTrigger>
                 <TabsTrigger value="file" className="text-xs gap-1.5 px-3">
                   <UploadCloud className="w-3.5 h-3.5" />
@@ -49,7 +55,7 @@ export function DualInputContainer() {
                 </TabsTrigger>
                 <TabsTrigger value="paste" className="text-xs gap-1.5 px-3">
                   <ClipboardPaste className="w-3.5 h-3.5" />
-                  ก๊อปปี้วาง (Ctrl+V)
+                  Ctrl+V
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -58,78 +64,56 @@ export function DualInputContainer() {
           {/* Input Zones */}
           {activeTab === "split" ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-              {/* Zone 1: Drag & Drop */}
               <Card className="border-slate-200 shadow-sm bg-white flex flex-col">
                 <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center font-bold text-xs">
-                    1
-                  </div>
+                  <div className="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center font-bold text-xs">1</div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-800">
-                      โซน 1: ลากและวางไฟล์ (Drag & Drop)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      เหมาะสำหรับไฟล์ Excel (.xlsx, .xls) หรือ CSV ที่ดาวน์โหลดเก็บไว้ในเครื่อง
-                    </p>
+                    <h3 className="text-sm font-semibold text-slate-800">โซน 1: ลากและวางไฟล์</h3>
+                    <p className="text-xs text-slate-500">Excel (.xlsx, .xls), CSV, TSV</p>
                   </div>
                 </div>
                 <CardContent className="p-6 flex-1 flex flex-col justify-center">
-                  <FileDropzone onDataLoaded={handleDataLoaded} />
+                  <FileDropzone onWorkerResult={handleWorkerResult} />
                 </CardContent>
               </Card>
 
-              {/* Zone 2: Direct Paste (Ctrl+V) */}
               <Card className="border-slate-200 shadow-sm bg-white flex flex-col">
                 <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">
-                    2
-                  </div>
+                  <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">2</div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-800">
-                      โซน 2: วางตารางโดยตรง (Direct Paste Zone)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      เหมาะสำหรับก๊อปปี้ (Ctrl+C) ตารางจากหน้าเว็บระบบงาน หรือ Excel แล้วกด Ctrl+V วางได้ทันที
-                    </p>
+                    <h3 className="text-sm font-semibold text-slate-800">โซน 2: วางตาราง / ทดสอบ 5,000 แถว</h3>
+                    <p className="text-xs text-slate-500">Ctrl+V จาก Excel / Google Sheets หรือกดปุ่มทดสอบ Worker</p>
                   </div>
                 </div>
                 <CardContent className="p-6 flex-1 flex flex-col justify-center">
-                  <PasteZone onDataLoaded={handleDataLoaded} />
+                  <PasteZone onWorkerResult={handleWorkerResult} />
                 </CardContent>
               </Card>
             </div>
           ) : activeTab === "file" ? (
             <Card className="border-slate-200 shadow-sm bg-white max-w-2xl mx-auto w-full">
               <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center font-bold text-xs">
-                  <UploadCloud className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-semibold text-slate-800">
-                  อัปโหลดไฟล์ Excel หรือ CSV
-                </h3>
+                <UploadCloud className="w-5 h-5 text-sky-600" />
+                <h3 className="text-sm font-semibold text-slate-800">อัปโหลดไฟล์ Excel / CSV / TSV</h3>
               </div>
               <CardContent className="p-6">
-                <FileDropzone onDataLoaded={handleDataLoaded} />
+                <FileDropzone onWorkerResult={handleWorkerResult} />
               </CardContent>
             </Card>
           ) : (
             <Card className="border-slate-200 shadow-sm bg-white max-w-2xl mx-auto w-full">
               <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">
-                  <ClipboardPaste className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-semibold text-slate-800">
-                  วางตารางข้อมูล (Ctrl+V)
-                </h3>
+                <ClipboardPaste className="w-5 h-5 text-indigo-600" />
+                <h3 className="text-sm font-semibold text-slate-800">วางตาราง / ทดสอบ 5,000 แถว</h3>
               </div>
               <CardContent className="p-6">
-                <PasteZone onDataLoaded={handleDataLoaded} />
+                <PasteZone onWorkerResult={handleWorkerResult} />
               </CardContent>
             </Card>
           )}
         </div>
       ) : (
-        <DataPreview data={dataset} onReset={handleReset} />
+        <DataPreview result={result} onReset={handleReset} />
       )}
     </div>
   );
