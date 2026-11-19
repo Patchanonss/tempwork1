@@ -15,9 +15,7 @@ export function DashboardHeader() {
               <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
                 Consulting Insights Platform
               </h1>
-              <Badge variant="outline" className="hidden sm:inline-flex text-[10px] bg-sky-50 text-sky-700 border-sky-200">
-                Phase 1 PoC
-              </Badge>
+
             </div>
             <p className="text-xs text-slate-500">
               Automated Reporting & Dual Input Engine (Excel / CSV / Direct Paste)
@@ -31,10 +29,7 @@ export function DashboardHeader() {
             <span>100% Client-Side Processing</span>
           </div>
 
-          <Badge variant="success" className="text-xs py-1 px-2.5 gap-1">
-            <Sparkles className="w-3 h-3" />
-            <span>Dual Input Ready</span>
-          </Badge>
+
         </div>
       </div>
     </header>
