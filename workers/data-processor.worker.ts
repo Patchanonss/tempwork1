@@ -50,6 +50,25 @@ self.onmessage = async (event: MessageEvent<WorkerInboundMessage>) => {
 
 // ─── File Processing ──────────────────────────────────────────────────────────
 
+function fixWorksheetRange(ws: XLSX.WorkSheet): void {
+  if (!ws) return;
+  let minR = Infinity, maxR = -1;
+  let minC = Infinity, maxC = -1;
+  for (const cellAddress of Object.keys(ws)) {
+    if (cellAddress.startsWith("!")) continue;
+    try {
+      const cell = XLSX.utils.decode_cell(cellAddress);
+      if (cell.r < minR) minR = cell.r;
+      if (cell.r > maxR) maxR = cell.r;
+      if (cell.c < minC) minC = cell.c;
+      if (cell.c > maxC) maxC = cell.c;
+    } catch {}
+  }
+  if (maxR >= 0 && maxC >= 0) {
+    ws["!ref"] = XLSX.utils.encode_range({ s: { r: minR, c: minC }, e: { r: maxR, c: maxC } });
+  }
+}
+
 async function processFile(buffer: ArrayBuffer, fileName: string) {
   const t0 = performance.now();
   const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
@@ -61,24 +80,77 @@ async function processFile(buffer: ArrayBuffer, fileName: string) {
 
   if (extension === "xlsx" || extension === "xls") {
     const wb = XLSX.read(buffer, { type: "array" });
-    const sheetName = wb.SheetNames[0];
-    if (!sheetName) throw new Error("Excel workbook contains no sheets.");
-    const ws = wb.Sheets[sheetName];
+    if (!wb.SheetNames || wb.SheetNames.length === 0) {
+      throw new Error("Excel workbook contains no sheets.");
+    }
 
-    const rawData = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, defval: "", blankrows: false });
-    if (!rawData || rawData.length === 0) throw new Error("Excel sheet is empty.");
+    // 1. Scan all sheets to find the sheet with the most data rows
+    // (Prevents reading 5-6 row Cover/Summary sheets when real data is in Sheet 2)
+    let bestSheetName = wb.SheetNames[0];
+    let maxRows = 0;
+    let bestRawData: any[][] = [];
 
-    const headerRow = (rawData[0] as any[]) || [];
+    for (const sheetName of wb.SheetNames) {
+      const ws = wb.Sheets[sheetName];
+      if (!ws) continue;
+
+      // Fix range in case Excel exported a restricted print area / ref
+      fixWorksheetRange(ws);
+
+      const sheetData = XLSX.utils.sheet_to_json<any[]>(ws, {
+        header: 1,
+        defval: "",
+        blankrows: false,
+      });
+
+      if (sheetData && sheetData.length > maxRows) {
+        maxRows = sheetData.length;
+        bestSheetName = sheetName;
+        bestRawData = sheetData;
+      }
+    }
+
+    if (!bestRawData || bestRawData.length === 0) {
+      throw new Error(`Excel sheet "${bestSheetName}" is empty.`);
+    }
+
+    // 2. Intelligently detect the real header row
+    // (In corporate files, rows 0-3 are often title/metadata, and real headers start on row 4)
+    let headerRowIndex = 0;
+    let maxColsFound = 0;
+    const scanLimit = Math.min(bestRawData.length, 20);
+
+    for (let r = 0; r < scanLimit; r++) {
+      const row = bestRawData[r];
+      if (!Array.isArray(row)) continue;
+      const filledCols = row.filter(
+        (cell) => cell !== null && cell !== undefined && String(cell).trim() !== ""
+      ).length;
+
+      // If this row has more non-empty columns, it's very likely the table header
+      if (filledCols > maxColsFound && filledCols >= 2) {
+        maxColsFound = filledCols;
+        headerRowIndex = r;
+      }
+    }
+
+    const headerRow = (bestRawData[headerRowIndex] as any[]) || [];
     headers = headerRow.map((h: any, i: number) =>
       h !== null && h !== undefined && String(h).trim() !== "" ? String(h).trim() : `Col_${i + 1}`
     );
 
-    for (let i = 1; i < rawData.length; i++) {
-      const rowArr = rawData[i] as any[];
-      const hasContent = rowArr.some((v) => v !== null && v !== undefined && String(v).trim() !== "");
+    // 3. Collect all data rows below the header
+    for (let i = headerRowIndex + 1; i < bestRawData.length; i++) {
+      const rowArr = bestRawData[i] as any[];
+      if (!rowArr || rowArr.length === 0) continue;
+      const hasContent = rowArr.some(
+        (v) => v !== null && v !== undefined && String(v).trim() !== ""
+      );
       if (!hasContent) continue;
       const rowObj: Record<string, any> = {};
-      headers.forEach((h, ci) => { rowObj[h] = rowArr[ci] !== undefined ? String(rowArr[ci]) : ""; });
+      headers.forEach((h, ci) => {
+        rowObj[h] = rowArr[ci] !== undefined ? String(rowArr[ci]) : "";
+      });
       rawRows.push(rowObj);
     }
   } else {
