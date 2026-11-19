@@ -164,7 +164,7 @@ async function processFile(buffer: ArrayBuffer, fileName: string) {
     throw new Error("No parseable data found in this file.");
   }
 
-  await runPipeline(headers, rawRows, t0);
+  await runPipeline(headers, rawRows, t0, fileName);
 }
 
 // ─── Text / Paste Processing ──────────────────────────────────────────────────
@@ -179,7 +179,7 @@ async function processText(text: string) {
     throw new Error("Could not detect tabular structure in pasted text.");
   }
 
-  await runPipeline(headers, rawRows, t0);
+  await runPipeline(headers, rawRows, t0, "Pasted_Data");
 }
 
 // ─── Shared Pipeline ──────────────────────────────────────────────────────────
@@ -187,12 +187,13 @@ async function processText(text: string) {
 async function runPipeline(
   headers: string[],
   rawRows: Record<string, any>[],
-  t0: number
+  t0: number,
+  sourceName: string = "Dataset"
 ) {
   postProgress("Building masking map…", 20);
 
   // 1. Build masking map from RAW rows (before any string coercion)
-  const maskingResult = buildMaskingResult(headers, rawRows, 50);
+  const maskingResult = buildMaskingResult(headers, rawRows);
 
   postProgress("Applying masking to all rows…", 35);
 
@@ -246,10 +247,12 @@ async function runPipeline(
   const textColumns = headers.filter((h) => columnStats[h]?.type === "text");
   const dateColumns = headers.filter((h) => columnStats[h]?.type === "date");
 
-  // 6. Build the result — only preview (10 rows) goes back, NOT all 5,000 rows
+  // 6. Build the result — full rows included for Excel export
   const result: WorkerResult = {
     headers,
     previewRows: maskedRows.slice(0, 10),
+    rows: maskedRows,
+    sourceName,
     summary: {
       totalRows: maskedRows.length,
       totalColumns: headers.length,

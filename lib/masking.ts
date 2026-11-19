@@ -7,7 +7,7 @@
 
 // ─── Sensitive Header Heuristics ─────────────────────────────────────────────
 
-/** Column name patterns that strongly suggest a PII / sensitive identifier */
+/** Column name patterns that indicate PII / confidential entity identifiers */
 const SENSITIVE_HEADER_PATTERNS: RegExp[] = [
   // Company / Organisation
   /\bcompan(y|ies)\b/i,
@@ -53,37 +53,10 @@ export function isSensitiveHeader(header: string): boolean {
   return SENSITIVE_HEADER_PATTERNS.some((re) => re.test(header));
 }
 
-/**
- * Heuristically detect sensitive columns from actual DATA when header is ambiguous.
- * We look at the first `sampleSize` rows and check if >80% are non-numeric strings
- * of a "name-like" length (2–60 chars), not pure numbers.
- */
-export function detectSensitiveByData(
-  column: string,
-  values: string[],
-  sampleSize = 20
-): boolean {
-  const sample = values.slice(0, sampleSize).filter((v) => v && v.trim().length > 0);
-  if (sample.length < 3) return false;
-
-  const namelike = sample.filter((v) => {
-    const trimmed = v.trim();
-    if (trimmed.length < 2 || trimmed.length > 80) return false;
-    // reject pure numbers / dates / percentages
-    if (/^\d[\d,.\-/% ]+$/.test(trimmed)) return false;
-    // reject URLs, emails (we handle them separately)
-    if (/[@://]/.test(trimmed)) return false;
-    return true;
-  });
-
-  // If >75% of sampled values look like names → flag it
-  return namelike.length / sample.length > 0.75;
-}
-
 // ─── Masking Core ─────────────────────────────────────────────────────────────
 
-type MaskingMap = Record<string, string>;   // original → masked
-type ReverseMap = Record<string, string>;   // masked → original
+type MaskingMap = Record<string, string>; // "Column::Original" -> "CompA"
+type ReverseMap = Record<string, string>; // "CompA" -> "Original"
 
 export interface MaskingResult {
   maskedColumns: string[];
@@ -97,47 +70,50 @@ export interface MaskedRows {
 }
 
 /**
- * Builds a deterministic masking map for `sensitiveColumns`.
- * Values within each column are replaced by stable labels:
- *   - Company / customer / client columns → "CompA", "CompB", ...
- *   - Person name columns → "Person_A", "Person_B", ...
- *   - Email columns → "email_1@masked.local", ...
- *   - Other sensitive → "Entity_A", "Entity_B", ...
- *
- * The mapping is deterministic per input: same value always gets same label
- * within a processing run, so aggregation and cross-column joins still work.
+ * Builds a globally unique, deterministic masking map for sensitive columns.
+ * Only masks columns whose headers match sensitive patterns (so normal columns
+ * like Status, Region, or Category stay readable for the AI).
  */
 export function buildMaskingResult(
   headers: string[],
-  rows: Record<string, any>[],
-  sampleSize = 30
+  rows: Record<string, any>[]
 ): MaskingResult {
   const maskedColumns: string[] = [];
   const maskingMap: MaskingMap = {};
   const reverseMaskingMap: ReverseMap = {};
 
-  for (const header of headers) {
-    const isHeader = isSensitiveHeader(header);
-    const colValues = rows.slice(0, sampleSize).map((r) => String(r[header] ?? ""));
-    const isData = !isHeader && detectSensitiveByData(header, colValues, sampleSize);
+  // Shared counters per prefix so two company columns (e.g. Client & Vendor)
+  // never collide on "CompA"
+  const prefixCounters: Record<string, number> = {};
+  const valueToLabelByPrefix: Record<string, Map<string, string>> = {};
 
-    if (!isHeader && !isData) continue;
+  for (const header of headers) {
+    if (!isSensitiveHeader(header)) continue;
 
     maskedColumns.push(header);
-
-    // Determine prefix style
     const prefix = resolvePrefix(header);
 
-    // Gather all unique non-empty values in this column across ALL rows
+    if (!valueToLabelByPrefix[prefix]) {
+      valueToLabelByPrefix[prefix] = new Map<string, string>();
+      prefixCounters[prefix] = 0;
+    }
+
+    const prefixMap = valueToLabelByPrefix[prefix];
+
     const uniqueValues = Array.from(
       new Set(rows.map((r) => String(r[header] ?? "").trim()).filter(Boolean))
     );
 
-    uniqueValues.forEach((original, idx) => {
-      const label = `${prefix}${toAlphaLabel(idx)}`;
+    for (const original of uniqueValues) {
+      let label = prefixMap.get(original);
+      if (!label) {
+        const idx = prefixCounters[prefix]++;
+        label = `${prefix}${toAlphaLabel(idx)}`;
+        prefixMap.set(original, label);
+        reverseMaskingMap[label] = original;
+      }
       maskingMap[`${header}::${original}`] = label;
-      reverseMaskingMap[label] = original;
-    });
+    }
   }
 
   return { maskedColumns, maskingMap, reverseMaskingMap };
@@ -170,20 +146,29 @@ export function applyMasking(
 
 /**
  * Choose a readable prefix based on the column semantics.
+ * Checks company/client keywords BEFORE generic "name" so "Company Name" -> "Comp".
  */
 function resolvePrefix(header: string): string {
   const h = header.toLowerCase();
   if (/email/.test(h)) return "masked_email_";
   if (/phone|mobile|tel/.test(h)) return "phone_";
   if (/tax|id.?no|registr/.test(h)) return "TaxID_";
-  if (/person|name|นาม|ชื่อ/.test(h)) return "Person_";
-  // default: Company
+  if (
+    /compan|corp|organiz|organis|entit|firm|vendor|supplier|merchant|partner|client|customer|account|บริษัท|ลูกค้า|ร้านค้า|องค์กร/.test(
+      h
+    )
+  ) {
+    return "Comp";
+  }
+  if (/person|first.?name|last.?name|full.?name|\bname\b|นาม|ชื่อ/.test(h)) {
+    return "Person_";
+  }
   return "Comp";
 }
 
 /**
  * Converts a 0-based index to an Excel-style alpha label:
- * 0 → A, 1 → B, ..., 25 → Z, 26 → AA, ...
+ * 0 -> A, 1 -> B, ..., 25 -> Z, 26 -> AA, ...
  */
 function toAlphaLabel(idx: number): string {
   let label = "";
@@ -199,8 +184,13 @@ function toAlphaLabel(idx: number): string {
 
 /**
  * Strips currency symbols, commas, percent signs and returns a float or NaN.
+ * Preserves negative sign for accounting parentheses like "(1,250.00)" -> -1250.
  */
 export function sanitizeNumeric(raw: string): number {
-  const cleaned = raw.replace(/[฿$€£¥,\s%]/g, "").replace(/[()]/g, "");
-  return parseFloat(cleaned);
+  const trimmed = raw.trim();
+  const isAccountingNegative = /^\(.*\)$/.test(trimmed);
+  const cleaned = trimmed.replace(/[฿$€£¥,\s%()]/g, "");
+  const num = parseFloat(cleaned);
+  if (isNaN(num)) return NaN;
+  return isAccountingNegative ? -Math.abs(num) : num;
 }

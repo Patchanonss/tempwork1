@@ -1,14 +1,4 @@
-export interface ParsedDataResult {
-  headers: string[];
-  rows: Record<string, any>[];
-  totalRows: number;
-  totalColumns: number;
-  previewRows: Record<string, any>[];
-  sourceType: "file" | "paste";
-  sourceName: string;
-  fileSize?: number;
-  loadedAt: Date;
-}
+
 
 // ===== Web Worker Types =====
 
@@ -26,6 +16,10 @@ export interface WorkerResult {
   headers: string[];
   /** Preview rows — 10 rows, already masked */
   previewRows: Record<string, string>[];
+  /** Full parsed dataset */
+  rows: Record<string, string>[];
+  /** File name or source name */
+  sourceName: string;
   /** Summary stats */
   summary: DataSummary;
   /** Masking map: original => masked label */
