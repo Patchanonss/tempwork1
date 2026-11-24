@@ -1,5 +1,5 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-/app/file-inspector
+/app/(unused)depecrated
 GLOSSARY.md
 /docs/research
 # dependencies

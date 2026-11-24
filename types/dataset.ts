@@ -1,14 +1,16 @@
-
+import type { ArcherWorkbook } from "@/lib/archer-workbook";
 
 // ===== Web Worker Types =====
 
 export type WorkerInboundMessage =
   | { type: "PROCESS_FILE"; payload: { fileBuffer: ArrayBuffer; fileName: string } }
+  | { type: "PROCESS_ARCHER"; payload: { fileBuffer: ArrayBuffer } }
   | { type: "PROCESS_TEXT"; payload: { text: string } };
 
 export type WorkerOutboundMessage =
   | { type: "PROGRESS"; payload: { stage: string; pct: number } }
   | { type: "DONE"; payload: WorkerResult }
+  | { type: "ARCHER_DONE"; payload: ArcherWorkbook }
   | { type: "ERROR"; payload: { message: string } };
 
 export interface WorkerResult {

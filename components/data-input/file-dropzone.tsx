@@ -2,21 +2,26 @@
 
 import React, { useState, useRef, DragEvent, ChangeEvent } from "react";
 import { UploadCloud, FileSpreadsheet, AlertCircle, Loader2 } from "lucide-react";
-import { processFileWithWorker } from "@/lib/worker-client";
+import { processArcherWithWorker, processFileWithWorker } from "@/lib/worker-client";
+import type { ArcherWorkbook } from "@/lib/archer-workbook";
 import type { WorkerResult } from "@/types/dataset";
 import { Button } from "@/components/ui/button";
 
-interface FileDropzoneProps {
-  onWorkerResult: (result: WorkerResult) => void;
-  isLoading?: boolean;
-}
+type FileDropzoneProps = (
+  | { mode?: "generic"; onWorkerResult: (result: WorkerResult) => void }
+  | { mode: "archer"; onWorkerResult: (result: ArcherWorkbook, fileName: string) => void }
+) & { isLoading?: boolean; onImportStart?: () => void };
 
-export function FileDropzone({ onWorkerResult, isLoading = false }: FileDropzoneProps) {
+export function FileDropzone(props: FileDropzoneProps) {
+  const archer = props.mode === "archer";
+  const extensions = archer ? ["xlsx"] : ["xlsx", "xls", "csv", "tsv"];
+  const formats = extensions.map((extension) => `.${extension}`);
   const [isDragOver, setIsDragOver] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importing = useRef(false);
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -31,25 +36,30 @@ export function FileDropzone({ onWorkerResult, isLoading = false }: FileDropzone
   };
 
   const processFile = async (file: File) => {
-    const extension = file.name.split(".").pop()?.toLowerCase();
-    if (!["xlsx", "xls", "csv", "tsv"].includes(extension || "")) {
-      setErrorMessage("กรุณาอัปโหลดไฟล์นามสกุล .xlsx, .xls, .csv หรือ .tsv เท่านั้น");
+    if (importing.current || props.isLoading) return;
+    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+    if (!extensions.includes(extension)) {
+      setErrorMessage(archer ? "Choose an .xlsx workbook." : "กรุณาอัปโหลดไฟล์นามสกุล .xlsx, .xls, .csv หรือ .tsv เท่านั้น");
       return;
     }
 
     try {
+      importing.current = true;
+      props.onImportStart?.();
       setParsing(true);
       setErrorMessage(null);
-      setProgress({ stage: "เริ่มต้น…", pct: 0 });
+      setProgress({ stage: archer ? "Reading workbook…" : "เริ่มต้น…", pct: 0 });
 
-      const result = await processFileWithWorker(file, (stage, pct) => {
-        setProgress({ stage, pct });
-      });
-
-      onWorkerResult(result);
-    } catch (err: any) {
-      setErrorMessage(err.message || "เกิดข้อผิดพลาดในการอ่านไฟล์");
+      const updateProgress = (stage: string, pct: number) => setProgress({ stage, pct });
+      if (props.mode === "archer") {
+        props.onWorkerResult(await processArcherWithWorker(file, updateProgress), file.name);
+      } else {
+        props.onWorkerResult(await processFileWithWorker(file, updateProgress));
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : archer ? "Could not read the workbook." : "เกิดข้อผิดพลาดในการอ่านไฟล์");
     } finally {
+      importing.current = false;
       setParsing(false);
       setProgress(null);
     }
@@ -73,7 +83,7 @@ export function FileDropzone({ onWorkerResult, isLoading = false }: FileDropzone
 
   const triggerFileInput = () => fileInputRef.current?.click();
 
-  const isBusy = isLoading || parsing;
+  const isBusy = props.isLoading || parsing;
 
   return (
     <div className="w-full flex flex-col gap-3">
@@ -81,8 +91,7 @@ export function FileDropzone({ onWorkerResult, isLoading = false }: FileDropzone
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        onClick={isBusy ? undefined : triggerFileInput}
-        className={`relative flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-xl transition-all duration-200 text-center cursor-pointer min-h-[240px] ${
+        className={`relative flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-xl transition-all duration-200 text-center min-h-[180px] ${
           isDragOver
             ? "border-sky-500 bg-sky-50/70 scale-[0.99]"
             : "border-slate-300 hover:border-sky-400 bg-slate-50/50 hover:bg-sky-50/30"
@@ -91,7 +100,8 @@ export function FileDropzone({ onWorkerResult, isLoading = false }: FileDropzone
         <input
           ref={fileInputRef}
           type="file"
-          accept=".xlsx,.xls,.csv,.tsv"
+          accept={formats.join(",")}
+          aria-label={archer ? "Archer workbook" : "Workbook"}
           onChange={handleFileInputChange}
           style={{ display: "none" }}
           disabled={isBusy}
@@ -114,10 +124,10 @@ export function FileDropzone({ onWorkerResult, isLoading = false }: FileDropzone
 
           <div>
             <h3 className="font-semibold text-slate-800 text-base">
-              {isBusy ? progress?.stage ?? "กำลังประมวลผล…" : "ลากไฟล์มาวางที่นี่"}
+              {isBusy ? progress?.stage : archer ? "Drop an Archer workbook here" : "ลากไฟล์มาวางที่นี่"}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              รองรับ <span className="font-medium text-slate-700">.xlsx, .xls, .csv, .tsv</span>
+              {archer ? "Supported format" : "รองรับ"} <span className="font-medium text-slate-700">{formats.join(", ")}</span>
             </p>
           </div>
 
@@ -137,18 +147,19 @@ export function FileDropzone({ onWorkerResult, isLoading = false }: FileDropzone
           {!isBusy && (
             <Button
               type="button"
+              onClick={triggerFileInput}
               variant="outline"
               size="sm"
               className="mt-1 bg-white hover:bg-slate-100 border-slate-300 text-slate-700 text-xs"
             >
-              เลือกไฟล์จากเครื่อง
+              {archer ? "Choose workbook" : "เลือกไฟล์จากเครื่อง"}
             </Button>
           )}
         </div>
       </div>
 
       {errorMessage && (
-        <div className="flex items-center gap-2 p-3 text-xs rounded-lg bg-red-50 text-red-700 border border-red-200">
+        <div role="alert" className="flex items-center gap-2 p-3 text-sm rounded-lg bg-red-50 text-red-700 border border-red-200">
           <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
           <span>{errorMessage}</span>
         </div>

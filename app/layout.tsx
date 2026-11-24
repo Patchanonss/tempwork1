@@ -2,20 +2,20 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Automated Reporting & Dual Input Platform",
-  description: "Phase 1: Project Skeleton & Dual Input (รับไฟล์ Excel/CSV + Ctrl+V วางตาราง)",
+  title: "Monthly Archer report",
+  description: "Review and download the monthly Archer Table 2 report.",
 };
 
-  export default function RootLayout({
-    children,
-  }: Readonly<{
-    children: React.ReactNode;
-  }>) {
-    return (
-        <html lang="th" className="h-full antialiased">
-          <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans">
-            {children}
-          </body>
-        </html>
-        );
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" className="h-full antialiased">
+      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans">
+        {children}
+      </body>
+    </html>
+  );
 }

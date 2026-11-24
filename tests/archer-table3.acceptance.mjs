@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { createArcherFixture } from "./archer-fixture.mjs";
+
+const url = process.env.ARCHER_TEST_URL ?? "http://127.0.0.1:3100";
+
+const headers = ["TrackingID", "Creation Date/Time", "Status", "Severity", "SLA Response", "SLA Resolutions"];
+const rows = [
+  ["M-I1", "2026-03-31", "01_Issue_Open", "Sev 1", "Within SLA", "Within SLA"],
+  ["A-I1", "2026-04-01", "01_Issue_Open", "Sev 1", "Beyond SLA", "Within SLA"],
+  ["A-I2", "2026-04-02", "07_Issue_Closed", "Sev 1", "Within SLA", "Beyond SLA"],
+  ["A-I3", "2026-04-03", "02_Issue_In_Progress", "Sev 1", "Within SLA", null],
+  ["A-I4", "2026-04-04", "01_Issue_Open", "sev 2", "Beyond SLA", " within SLA "],
+  ["A-I5", "2026-04-05", "07_Issue_Closed", "Sev 2", "Within SLA", "Pending QA"],
+  ["A-I6", "2026-04-06", "08_Issue_Rejected", "Sev 3 - High", "Within SLA", "breached SLA"],
+  ["A-I7", "2026-04-30", "07_Issue_Closed", "Sev 3 - Medium", "Beyond SLA", "Within SLA"],
+  ["A-C1", "2026-04-20", "10_CR_Open", "Sev 4", "Within SLA", "Within SLA"],
+  ["N-I1", "2026-05-01", "01_Issue_Open", "Sev 4", "Within SLA", "Within SLA"],
+];
+
+test("Table 3 reports resolution SLA by severity for April using the whole-table denominator", async (t) => {
+  const browser = await chromium.launch({ channel: process.env.ARCHER_BROWSER_CHANNEL });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ timezoneId: "Asia/Bangkok" });
+  await page.goto(url);
+  await page.getByLabel("Archer workbook").setInputFiles({
+    name: "archer-sla-acceptance.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: await createArcherFixture({ rows, headers }),
+  });
+  await page.getByLabel("Report month").selectOption("2026-04", { timeout: 5000 });
+  const table = page.getByRole("table", { name: /Table 3.*SLA/i });
+  await table.waitFor({ timeout: 5000 });
+
+  const expected = [
+    ["Sev 1", "6 Business Hours", 3, 1, 2, 14.29, 28.57],
+    ["Sev 2", "2 Business Days", 2, 1, 1, 14.29, 14.29],
+    ["Sev 3 - High", "4 Business Days", 1, 0, 1, 0, 14.29],
+    ["Sev 3 - Medium", "6 Business Days", 1, 1, 0, 14.29, 0],
+    ["Sev 4", "15 Business Days", 0, 0, 0, 0, 0],
+    ["Grand Total", "", 7, 3, 4, 42.86, 57.14],
+  ];
+
+  for (const [label, target, ...metrics] of expected) {
+    const row = table.getByRole("row").filter({
+      has: page.getByRole("rowheader", { name: label, exact: true }),
+    });
+    const [targetText, ...values] = await row.getByRole("cell").allTextContents();
+    assert.equal(targetText?.trim().replace(/^[-—]$/, ""), target, label);
+    assert.equal(values.length, metrics.length, label);
+    for (const count of values.slice(0, 3)) assert.match(count.trim(), /^\d+$/);
+    for (const percentage of values.slice(3)) assert.match(percentage.trim(), /^\d+(\.\d+)?%$/);
+    assert.deepEqual(values.map((value) => Number(value.trim().replace(/%$/, ""))), metrics, label);
+  }
+
+  await page.getByText(/2 issues.*missing or unrecognized.*included in Beyond SLA/i).waitFor({ timeout: 5000 });
+});

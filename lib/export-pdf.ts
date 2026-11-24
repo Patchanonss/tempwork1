@@ -1,11 +1,283 @@
 import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import autoTable, { type CellHookData, type UserOptions } from "jspdf-autotable";
 import type { WorkerResult } from "@/types/dataset";
+import {
+  archerCompanyHeaders,
+  archerCompanyRowValues,
+  archerCompanySeverityHeaders,
+  archerCompanySeverityRowValues,
+  archerCompanySeverityTitle,
+  archerCompanyTitle,
+  archerGroupedStatusRowValues,
+  archerPeriodHeaders,
+  archerPeriodRowValues,
+  archerPeriodTitle,
+  archerReportFilename,
+  archerSlaHeaders,
+  archerSlaRowCounts,
+  archerSlaTitle,
+  archerTableHeaders,
+  archerTableRows,
+  formatArcherMonth,
+  formatArcherPercent,
+  type ArcherGroupedStatusReport,
+  type ArcherReport,
+} from "./archer-report";
 import {
   getPrimaryNumericColumn,
   calculateReportKpis,
   getParetoTop10,
 } from "./export-excel";
+
+const summaryTableStyles = {
+  theme: "striped",
+  styles: { font: "helvetica", fontSize: 9, cellPadding: 2.5, textColor: [15, 23, 42] },
+  headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255] },
+  alternateRowStyles: { fillColor: [241, 245, 249] },
+} satisfies UserOptions;
+
+function styleSummaryCell({ cell, column, row, section, table }: CellHookData, firstNumericColumn: number) {
+  if (section === "head" && column.index >= firstNumericColumn) cell.styles.halign = "right";
+  if (section === "body" && row.index === table.body.length - 1) {
+    cell.styles.fontStyle = "bold";
+    cell.styles.fillColor = [226, 232, 240];
+  }
+}
+
+export async function exportArcherPdf(report: ArcherReport): Promise<void> {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const month = formatArcherMonth(report.period);
+  const margin = 18;
+  const tableMargin = { left: margin, right: margin };
+  const pageTitleY = 24;
+  const contentWidth = doc.internal.pageSize.getWidth() - 2 * margin;
+
+  doc.setProperties({ title: `Archer Report - ${month}` });
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(22);
+  doc.setTextColor(15, 23, 42);
+  doc.text("Archer Report", margin, 25);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(13);
+  doc.setTextColor(71, 85, 105);
+  doc.text(month, margin, 34);
+
+  function sectionTitle(title: string, y: number) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(15, 23, 42);
+    doc.text(title, margin, y);
+  }
+
+  function wrapNotes(notes: string[]): string[][] {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    return notes.map((text) => doc.splitTextToSize(text, contentWidth));
+  }
+
+  const noteHeight = (lines: string[]) => 4 * lines.length + 2;
+
+  function writeNotes(notes: string[], y: number) {
+    doc.setTextColor(71, 85, 105);
+    for (const lines of wrapNotes(notes)) {
+      doc.text(lines, margin, y);
+      y += noteHeight(lines);
+    }
+    return y;
+  }
+
+  function nextSectionHeading(previousBottom: number, minimumSpace: number) {
+    const headingY = previousBottom + 12;
+    if (headingY + minimumSpace <= doc.internal.pageSize.getHeight() - margin) return headingY;
+    doc.addPage();
+    return pageTitleY;
+  }
+
+  const countColumns = {
+    1: { cellWidth: 44, halign: "right" },
+    2: { cellWidth: 44, halign: "right" },
+  } satisfies NonNullable<UserOptions["columnStyles"]>;
+  let periodBottom = 51;
+  sectionTitle(archerPeriodTitle, 46);
+  autoTable(doc, {
+    ...summaryTableStyles,
+    startY: 51,
+    margin: tableMargin,
+    columnStyles: countColumns,
+    head: [archerPeriodHeaders],
+    body: archerPeriodRowValues(report),
+    didParseCell: (cell) => styleSummaryCell(cell, 1),
+    didDrawPage: ({ cursor }) => { if (cursor) periodBottom = cursor.y; },
+  });
+
+  const workloadHeading = nextSectionHeading(periodBottom, 80);
+  let workloadBottom = workloadHeading + 5;
+  sectionTitle("Table 2", workloadHeading);
+  autoTable(doc, {
+    ...summaryTableStyles,
+    startY: workloadBottom,
+    margin: tableMargin,
+    styles: { ...summaryTableStyles.styles, fontSize: 10, cellPadding: 3 },
+    headStyles: { ...summaryTableStyles.headStyles, halign: "right" },
+    columnStyles: countColumns,
+    head: [[{ content: archerTableHeaders[0], styles: { halign: "left" } }, ...archerTableHeaders.slice(1)]],
+    body: archerTableRows(report),
+    didDrawPage: ({ cursor }) => { if (cursor) workloadBottom = cursor.y; },
+  });
+
+  const sla = report.slaBySeverity;
+  const slaNotes = sla.notes.map(({ text }) => text);
+  const slaNoteSpace = wrapNotes(slaNotes).reduce((height, lines) => height + noteHeight(lines), 0);
+  const slaHeading = nextSectionHeading(workloadBottom, (sla.rows ? 78 : 7) + slaNoteSpace);
+  sectionTitle(archerSlaTitle, slaHeading);
+  let notesY = slaHeading + 7;
+  if (sla.rows) {
+    autoTable(doc, {
+      ...summaryTableStyles,
+      startY: slaHeading + 5,
+      margin: tableMargin,
+      columnStyles: {
+        0: { cellWidth: 29 },
+        1: { cellWidth: 35 },
+        2: { cellWidth: 19, halign: "right" },
+        3: { cellWidth: 21, halign: "right" },
+        4: { cellWidth: 21, halign: "right" },
+        5: { cellWidth: 24.5, halign: "right" },
+        6: { cellWidth: 24.5, halign: "right" },
+      },
+      head: [archerSlaHeaders],
+      body: sla.rows.map((row) => [
+        ...archerSlaRowCounts(row),
+        formatArcherPercent(row.withinShare),
+        formatArcherPercent(row.beyondShare),
+      ]),
+      didParseCell: (cell) => styleSummaryCell(cell, 2),
+      didDrawPage: ({ cursor }) => { if (cursor) notesY = cursor.y + 7; },
+    });
+  }
+
+  const afterSla = writeNotes(slaNotes, notesY);
+
+  const { rows: companyRows, note: companyNote } = report.issuesByCompany;
+  const usesThai = companyRows?.some(({ company }) => /[\u0E00-\u0E7F]/u.test(company));
+  const fontBase64 = usesThai ? await loadThaiFontBase64({ localOnly: true }) : null;
+  if (fontBase64) {
+    doc.addFileToVFS("Sarabun-Regular.ttf", fontBase64);
+    doc.addFont("Sarabun-Regular.ttf", "Sarabun", "normal");
+  }
+
+  function drawCompanyTable(
+    title: string,
+    note: string,
+    table: Pick<UserOptions, "head" | "body" | "columnStyles">,
+  ) {
+    const tableTop = 51;
+    let bottom = tableTop;
+    doc.addPage();
+    autoTable(doc, {
+      ...summaryTableStyles,
+      ...table,
+      startY: tableTop,
+      margin: { ...tableMargin, top: tableTop, bottom: margin },
+      showHead: "everyPage",
+      rowPageBreak: "avoid",
+      willDrawPage: () => {
+        sectionTitle(title, pageTitleY);
+        writeNotes([month, note], pageTitleY + 8);
+      },
+      didParseCell: (data) => {
+        styleSummaryCell(data, 1);
+        const { cell, column, row, section, table } = data;
+        if (fontBase64 && column.index === 0 && section === "body" && row.index < table.body.length - 1) {
+          cell.styles.font = "Sarabun";
+        }
+      },
+      didDrawPage: ({ cursor }) => { if (cursor) bottom = cursor.y; },
+    });
+    return bottom;
+  }
+
+  let afterCompany = afterSla;
+  if (companyRows) {
+    afterCompany = drawCompanyTable(archerCompanyTitle, companyNote, {
+      columnStyles: {
+        0: { cellWidth: 65 },
+        1: { cellWidth: 19, halign: "right" },
+        2: { cellWidth: 17, halign: "right" },
+        3: { cellWidth: 20, halign: "right" },
+        4: { cellWidth: 25, halign: "right" },
+        5: { cellWidth: 28, halign: "right" },
+      },
+      head: [archerCompanyHeaders],
+      body: companyRows.map((row) => archerCompanyRowValues(row, formatArcherPercent)),
+    });
+  } else {
+    const headingY = nextSectionHeading(afterSla, 26);
+    sectionTitle(archerCompanyTitle, headingY);
+    afterCompany = writeNotes([month, companyNote], headingY + 8);
+  }
+
+  function drawGroupedStatusSection(status: ArcherGroupedStatusReport, previousBottom: number, minimumSpace: number) {
+    const headingY = nextSectionHeading(previousBottom, status.rows ? minimumSpace : 26);
+    const notes = [month, ...status.notes.map(({ text }) => text)];
+    sectionTitle(status.title, headingY);
+    const tableTop = writeNotes(notes, headingY + 8) + 1;
+    if (!status.rows) return tableTop;
+
+    let tableBottom = tableTop;
+    autoTable(doc, {
+      ...summaryTableStyles,
+      startY: tableTop,
+      margin: { ...tableMargin, top: pageTitleY + tableTop - headingY, bottom: margin },
+      showHead: "everyPage",
+      rowPageBreak: "avoid",
+      columnStyles: {
+        0: { cellWidth: 60 },
+        1: { cellWidth: 23, halign: "right" },
+        2: { cellWidth: 25, halign: "right" },
+        3: { cellWidth: 31, halign: "right" },
+        4: { cellWidth: 35, halign: "right" },
+      },
+      head: [status.headers],
+      body: status.rows.map((row) => archerGroupedStatusRowValues(row, formatArcherPercent)),
+      didParseCell: (cell) => styleSummaryCell(cell, 1),
+      willDrawPage: ({ pageNumber }) => {
+        if (pageNumber > 1) {
+          sectionTitle(status.title, pageTitleY);
+          writeNotes(notes, pageTitleY + 8);
+        }
+      },
+      didDrawPage: ({ cursor }) => { if (cursor) tableBottom = cursor.y; },
+    });
+    return tableBottom;
+  }
+
+  const afterSeverity = drawGroupedStatusSection(report.issueStatusBySeverity, afterCompany, 103);
+  const afterDefectType = drawGroupedStatusSection(report.issueStatusByDefectType, afterSeverity, 72);
+
+  const { rows: companySeverityRows, note: companySeverityNote } = report.issuesByCompanyAndSeverity;
+  if (companySeverityRows) {
+    drawCompanyTable(archerCompanySeverityTitle, companySeverityNote.text, {
+      columnStyles: {
+        0: { cellWidth: 56 },
+        1: { cellWidth: 16, halign: "right" },
+        2: { cellWidth: 16, halign: "right" },
+        3: { cellWidth: 20, halign: "right" },
+        4: { cellWidth: 23, halign: "right" },
+        5: { cellWidth: 16, halign: "right" },
+        6: { cellWidth: 27, halign: "right" },
+      },
+      head: [archerCompanySeverityHeaders],
+      body: companySeverityRows.map(archerCompanySeverityRowValues),
+    });
+  } else {
+    const headingY = nextSectionHeading(afterDefectType, 26);
+    sectionTitle(archerCompanySeverityTitle, headingY);
+    writeNotes([month, companySeverityNote.text], headingY + 8);
+  }
+
+  doc.save(`${archerReportFilename(report.period)}.pdf`);
+}
 
 export interface ExportPdfOptions {
   result: WorkerResult;
@@ -21,7 +293,7 @@ let cachedFontBase64: string | null = null;
  * Loads a Thai-compatible font (Sarabun-Regular.ttf).
  * Tries local static path first, then CDN fallback.
  */
-async function loadThaiFontBase64(): Promise<string | null> {
+async function loadThaiFontBase64({ localOnly = false } = {}): Promise<string | null> {
   if (cachedFontBase64) return cachedFontBase64;
 
   const fontUrls = [
@@ -30,7 +302,7 @@ async function loadThaiFontBase64(): Promise<string | null> {
     "https://cdn.jsdelivr.net/gh/google/fonts/ofl/sarabun/Sarabun-Regular.ttf",
   ];
 
-  for (const url of fontUrls) {
+  for (const url of localOnly ? fontUrls.slice(0, 1) : fontUrls) {
     try {
       const res = await fetch(url);
       if (res.ok) {

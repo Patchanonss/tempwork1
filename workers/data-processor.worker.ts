@@ -5,7 +5,7 @@
  * - Parses CSV / TSV / Excel via xlsx + papaparse
  * - Applies Auto-Masking (company / client / person names)
  * - Runs 4 Pruning Rules to produce compact Evidence JSON
- * - NEVER sends raw 5,000-row arrays back to Main Thread
+ * - For Archer workbooks, returns the three Table 2 fields and row locations
  *
  * No external HTTP calls, no telemetry, no data leaving the browser.
  */
@@ -14,6 +14,7 @@
 
 import * as XLSX from "xlsx";
 import Papa from "papaparse";
+import { readArcherWorkbook } from "@/lib/archer-workbook";
 
 import {
   buildMaskingResult,
@@ -39,6 +40,9 @@ self.onmessage = async (event: MessageEvent<WorkerInboundMessage>) => {
     if (type === "PROCESS_FILE") {
       const { fileBuffer, fileName } = payload;
       await processFile(fileBuffer, fileName);
+    } else if (type === "PROCESS_ARCHER") {
+      postProgress("Reading Archer workbook…", 5);
+      postMessage({ type: "ARCHER_DONE", payload: readArcherWorkbook(payload.fileBuffer) });
     } else if (type === "PROCESS_TEXT") {
       const { text } = payload;
       await processText(text);
