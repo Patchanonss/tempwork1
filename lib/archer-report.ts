@@ -132,12 +132,12 @@ const issueStatusHeaders = ["Closed", "Closed (%)", "Carry Forward", "Carry Forw
 export const archerCompanyHeaders = [
   "Company", "Total Issues", ...issueStatusHeaders,
 ];
-const severityStatusGrouping: ArcherStatusGrouping = {
+export const severityStatusGrouping: ArcherStatusGrouping = {
   title: "Table 5 - Issue Status by Severity",
   headers: ["Severity", ...issueStatusHeaders],
   field: "severity",
 };
-const defectTypeStatusGrouping: ArcherStatusGrouping = {
+export const defectTypeStatusGrouping: ArcherStatusGrouping = {
   title: "Table 6 - Issue Status by Defect Type",
   headers: ["Defect Type", ...issueStatusHeaders],
   field: "defectType",

@@ -5,6 +5,7 @@ import { ArcherCompanySeverityTable } from "@/components/archer-company-severity
 import { ArcherCompanyTable } from "@/components/archer-company-table";
 import { ArcherGroupedStatusTable } from "@/components/archer-grouped-status-table";
 import { ArcherPeriodTable } from "@/components/archer-period-table";
+import { ArcherReportAnalysis } from "@/components/archer-report-analysis";
 import { ArcherSlaTable } from "@/components/archer-sla-table";
 import { FileDropzone } from "@/components/data-input/file-dropzone";
 import { Button } from "@/components/ui/button";
@@ -127,6 +128,7 @@ export function ArcherReportStudio() {
           {!needsDateOrder && months.length === 0 && <p role="status" className="text-sm">No usable records with a creation date.</p>}
         </section>
       )}
+      {report && <ArcherReportAnalysis key={report.period} report={report} />}
       {report && (
         <ArcherPeriodTable key={`period-${report.period}`} report={report}>
           <ReportDownloads report={report} />
