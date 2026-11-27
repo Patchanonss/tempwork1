@@ -47,7 +47,6 @@ export function ArcherReportStudio() {
   return (
     <div className="space-y-7">
       <FileDropzone
-        mode="archer"
         onImportStart={() => {
           setSource(null);
           setDateOrder("");

@@ -12,7 +12,7 @@ async function openReport(t) {
   t.after(() => browser.close());
   const page = await browser.newPage({ timezoneId: "America/Los_Angeles" });
   page.setDefaultTimeout(5000);
-  await page.goto(url);
+  await page.goto(url, { waitUntil: "networkidle" });
   return page;
 }
 
@@ -24,7 +24,12 @@ async function upload(page, options = {}) {
     ]),
     ...options,
   });
-  await page.getByLabel("Archer workbook").setInputFiles({
+  const button = page.getByRole("button", { name: "Choose workbook" });
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    button.click(),
+  ]);
+  await chooser.setFiles({
     name: "synthetic-archer.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     buffer: workbook,

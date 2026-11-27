@@ -94,7 +94,7 @@ export function ArcherReportAnalysis({ report }: { report: ArcherReport }) {
           : "No observations available to show.")}
         {skipped > 0 && (
           <span className="mt-1 block text-amber-800">
-            Skipped {skipped} {skipped === 1 ? "observation" : "observations"} that cited more than {insightLimits.evidenceRows} evidence rows.
+            Skipped {skipped} {skipped === 1 ? "observation" : "observations"} that cited more than {insightLimits.acceptedEvidenceRows} evidence rows.
           </span>
         )}
       </p>

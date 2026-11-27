@@ -1,41 +1,11 @@
 import type { WorkerInboundMessage, WorkerOutboundMessage } from "@/types/dataset";
+import type { ArcherWorkbook } from "@/lib/archer-workbook";
 
 export type ProgressCallback = (stage: string, pct: number) => void;
 
-export async function processFileWithWorker(file: File, onProgress?: ProgressCallback) {
+export async function processArcherWithWorker(file: File, onProgress?: ProgressCallback): Promise<ArcherWorkbook> {
   const buffer = await file.arrayBuffer();
-  return runWorker(
-    { type: "PROCESS_FILE", payload: { fileBuffer: buffer, fileName: file.name } },
-    "DONE", onProgress, [buffer],
-  );
-}
-
-export async function processArcherWithWorker(file: File, onProgress?: ProgressCallback) {
-  const buffer = await file.arrayBuffer();
-  return runWorker(
-    { type: "PROCESS_ARCHER", payload: { fileBuffer: buffer } },
-    "ARCHER_DONE", onProgress, [buffer],
-  );
-}
-
-export function processTextWithWorker(text: string, onProgress?: ProgressCallback) {
-  return runWorker({ type: "PROCESS_TEXT", payload: { text } }, "DONE", onProgress);
-}
-
-type WorkerCompletion = Extract<WorkerOutboundMessage, { type: "DONE" | "ARCHER_DONE" }>;
-
-function runWorker<Type extends WorkerCompletion["type"]>(
-  request: WorkerInboundMessage,
-  completion: Type,
-  onProgress?: ProgressCallback,
-  transfer?: Transferable[],
-): Promise<Extract<WorkerCompletion, { type: Type }>["payload"]>;
-function runWorker(
-  request: WorkerInboundMessage,
-  completion: WorkerCompletion["type"],
-  onProgress?: ProgressCallback,
-  transfer: Transferable[] = [],
-): Promise<WorkerCompletion["payload"]> {
+  const request: WorkerInboundMessage = { type: "PROCESS_ARCHER", payload: { fileBuffer: buffer } };
   // Keep the URL expression inline so Webpack can bundle the worker as a separate chunk.
   const worker = new Worker(new URL("@/workers/data-processor.worker.ts", import.meta.url), { type: "module" });
 
@@ -46,15 +16,15 @@ function runWorker(
         return;
       }
       worker.terminate();
-      if (data.type === completion) resolve(data.payload);
-      else reject(new Error(data.type === "ERROR" ? data.payload.message : "Unexpected worker response"));
+      if (data.type === "ARCHER_DONE") resolve(data.payload);
+      else reject(new Error(data.payload.message));
     };
     worker.onerror = () => {
       worker.terminate();
       reject(new Error("The workbook worker could not finish processing."));
     };
     try {
-      worker.postMessage(request, transfer);
+      worker.postMessage(request, [buffer]);
     } catch (error) {
       worker.terminate();
       reject(error);

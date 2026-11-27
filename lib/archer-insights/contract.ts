@@ -33,6 +33,7 @@ export type AnalysisResponse =
 export const insightLimits = {
   count: 4,
   evidenceRows: 4,
+  acceptedEvidenceRows: 6,
   observation: 320,
   limitation: 260,
 };
@@ -84,7 +85,7 @@ export function validateInsights(result: unknown, sentIds: ReadonlySet<string>):
     if (insight.evidenceIds.length === 0) {
       return { ok: false, diagnostic: { reason: "invalid_evidence_count", actual: 0 } };
     }
-    if (insight.evidenceIds.length > insightLimits.evidenceRows) {
+    if (insight.evidenceIds.length > insightLimits.acceptedEvidenceRows) {
       skippedOverEvidenceLimit++;
       continue;
     }

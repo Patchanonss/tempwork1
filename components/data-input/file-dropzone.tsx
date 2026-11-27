@@ -2,22 +2,18 @@
 
 import React, { useState, useRef, DragEvent, ChangeEvent } from "react";
 import { UploadCloud, FileSpreadsheet, AlertCircle, Loader2 } from "lucide-react";
-import { processArcherWithWorker, processFileWithWorker } from "@/lib/worker-client";
+import { processArcherWithWorker } from "@/lib/worker-client";
 import type { ArcherWorkbook } from "@/lib/archer-workbook";
-import type { WorkerResult } from "@/types/dataset";
 import { Button } from "@/components/ui/button";
 
-type FileDropzoneProps = (
-  | { mode?: "generic"; onWorkerResult: (result: WorkerResult) => void }
-  | { mode: "archer"; onWorkerResult: (result: ArcherWorkbook, fileName: string) => void }
-) & { isLoading?: boolean; onImportStart?: () => void };
+interface FileDropzoneProps {
+  onWorkerResult: (result: ArcherWorkbook, fileName: string) => void;
+  onImportStart?: () => void;
+}
 
 export function FileDropzone(props: FileDropzoneProps) {
-  const archer = props.mode === "archer";
-  const extensions = archer ? ["xlsx"] : ["xlsx", "xls", "csv", "tsv"];
-  const formats = extensions.map((extension) => `.${extension}`);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [parsing, setParsing] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -36,31 +32,28 @@ export function FileDropzone(props: FileDropzoneProps) {
   };
 
   const processFile = async (file: File) => {
-    if (importing.current || props.isLoading) return;
+    if (importing.current) return;
     const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-    if (!extensions.includes(extension)) {
-      setErrorMessage(archer ? "Choose an .xlsx workbook." : "กรุณาอัปโหลดไฟล์นามสกุล .xlsx, .xls, .csv หรือ .tsv เท่านั้น");
+    if (extension !== "xlsx") {
+      setErrorMessage("Choose an .xlsx workbook.");
       return;
     }
 
     try {
       importing.current = true;
       props.onImportStart?.();
-      setParsing(true);
+      setIsBusy(true);
       setErrorMessage(null);
-      setProgress({ stage: archer ? "Reading workbook…" : "เริ่มต้น…", pct: 0 });
+      setProgress({ stage: "Reading workbook…", pct: 0 });
 
       const updateProgress = (stage: string, pct: number) => setProgress({ stage, pct });
-      if (props.mode === "archer") {
-        props.onWorkerResult(await processArcherWithWorker(file, updateProgress), file.name);
-      } else {
-        props.onWorkerResult(await processFileWithWorker(file, updateProgress));
-      }
+      const workbook = await processArcherWithWorker(file, updateProgress);
+      props.onWorkerResult(workbook, file.name);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : archer ? "Could not read the workbook." : "เกิดข้อผิดพลาดในการอ่านไฟล์");
+      setErrorMessage(error instanceof Error ? error.message : "Could not read the workbook.");
     } finally {
       importing.current = false;
-      setParsing(false);
+      setIsBusy(false);
       setProgress(null);
     }
   };
@@ -83,8 +76,6 @@ export function FileDropzone(props: FileDropzoneProps) {
 
   const triggerFileInput = () => fileInputRef.current?.click();
 
-  const isBusy = props.isLoading || parsing;
-
   return (
     <div className="w-full flex flex-col gap-3">
       <div
@@ -100,8 +91,8 @@ export function FileDropzone(props: FileDropzoneProps) {
         <input
           ref={fileInputRef}
           type="file"
-          accept={formats.join(",")}
-          aria-label={archer ? "Archer workbook" : "Workbook"}
+          accept=".xlsx"
+          aria-label="Archer workbook"
           onChange={handleFileInputChange}
           style={{ display: "none" }}
           disabled={isBusy}
@@ -124,10 +115,10 @@ export function FileDropzone(props: FileDropzoneProps) {
 
           <div>
             <h3 className="font-semibold text-slate-800 text-base">
-              {isBusy ? progress?.stage : archer ? "Drop an Archer workbook here" : "ลากไฟล์มาวางที่นี่"}
+              {isBusy ? progress?.stage : "Drop an Archer workbook here"}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              {archer ? "Supported format" : "รองรับ"} <span className="font-medium text-slate-700">{formats.join(", ")}</span>
+              Supported format <span className="font-medium text-slate-700">.xlsx</span>
             </p>
           </div>
 
@@ -152,7 +143,7 @@ export function FileDropzone(props: FileDropzoneProps) {
               size="sm"
               className="mt-1 bg-white hover:bg-slate-100 border-slate-300 text-slate-700 text-xs"
             >
-              {archer ? "Choose workbook" : "เลือกไฟล์จากเครื่อง"}
+              Choose workbook
             </Button>
           )}
         </div>
