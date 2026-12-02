@@ -32,6 +32,7 @@ test("Table 6 groups April Issues by Defect Type and uses all April Issues for p
     buffer: await createArcherFixture({ rows, headers }),
   });
   await page.getByLabel("Report month").selectOption("2026-04", { timeout: 5000 });
+  await page.getByText("View defect type details (Table 6)", { exact: true }).click();
   const table = page.getByRole("table", { name: /Table 6.*Defect Type/i });
   await table.waitFor({ timeout: 5000 });
 

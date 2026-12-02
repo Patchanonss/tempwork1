@@ -122,6 +122,7 @@ export async function analyzeWithProvider(
     }
 
     const payload = await readBoundedJson(response.body, maxResponseBytes);
+
     if (payload === undefined) return { ok: false, code: "invalid_response", diagnostic: { reason: "invalid_json" } };
     if (!isObject(payload)) return { ok: false, code: "invalid_response", diagnostic: { reason: "invalid_provider_shape" } };
     tokenUsage = readTokenUsage(payload.usage);
@@ -129,7 +130,9 @@ export async function analyzeWithProvider(
     if (!isObject(choice)) {
       return { ok: false, code: "invalid_response", diagnostic: { reason: "invalid_provider_shape" } };
     }
+
     const content = isObject(choice.message) ? choice.message.content : undefined;
+
     visibleOutputChars = typeof content === "string" ? content.length : 0;
     if (choice.finish_reason !== "stop") {
       const diagnostic: AnalysisDiagnostic = choice.finish_reason === "length"
@@ -140,7 +143,9 @@ export async function analyzeWithProvider(
     if (typeof content !== "string") {
       return { ok: false, code: "invalid_response", diagnostic: { reason: "invalid_provider_shape" } };
     }
+
     const data = parseJson(content);
+    
     if (data === undefined) return { ok: false, code: "invalid_response", diagnostic: { reason: "invalid_json" } };
     return { ok: true, data };
   } catch (error) {

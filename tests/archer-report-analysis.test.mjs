@@ -60,6 +60,7 @@ test("analysis sends all seven tables of the selected workbook month without raw
 
   const result = await (await aprilResult).json();
   await analysis.getByText("Observations ready for review.").waitFor();
+  await analysis.getByRole("heading", { name: "Example AI insights" }).waitFor();
   assert.equal(requests.length, 1);
   const { mode, report } = requests[0].postDataJSON();
   assert.equal(mode, "mock");

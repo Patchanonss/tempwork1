@@ -30,6 +30,7 @@ test("Table 3 reports resolution SLA by severity for April using the whole-table
     buffer: await createArcherFixture({ rows, headers }),
   });
   await page.getByLabel("Report month").selectOption("2026-04", { timeout: 5000 });
+  await page.getByText("View SLA details (Table 3)", { exact: true }).click();
   const table = page.getByRole("table", { name: /Table 3.*SLA/i });
   await table.waitFor({ timeout: 5000 });
 
@@ -55,4 +56,36 @@ test("Table 3 reports resolution SLA by severity for April using the whole-table
   }
 
   await page.getByText(/2 issues.*missing or unrecognized.*included in Beyond SLA/i).waitFor({ timeout: 5000 });
+});
+
+test("Case 2 shows within-severity and overall Beyond SLA denominators and opens contributing records", async (t) => {
+  const browser = await chromium.launch({ channel: process.env.ARCHER_BROWSER_CHANNEL });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(url);
+  const counts = [
+    ["Sev 1", 0, 1],
+    ["Sev 2", 6, 6],
+    ["Sev 3 - High", 3, 1],
+    ["Sev 3 - Medium", 2, 0],
+    ["Sev 4", 1, 0],
+  ];
+  const caseRows = counts.flatMap(([severity, within, beyond]) => [
+    ...Array.from({ length: within }, (_, index) => [`${severity}-W${index}`, "2037-03-01", "01_Issue_Open", severity, "Within SLA", "Within SLA"]),
+    ...Array.from({ length: beyond }, (_, index) => [`${severity}-B${index}`, "2037-03-01", "01_Issue_Open", severity, "Beyond SLA", "Beyond SLA"]),
+  ]);
+  await page.getByLabel("Archer workbook").setInputFiles({
+    name: "case-2.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: await createArcherFixture({ headers, rows: caseRows }),
+  });
+  await page.getByLabel("Report month").selectOption("2037-03", { timeout: 5000 });
+  const sla = page.getByRole("region", { name: /Table 3.*March 2037/ });
+  const sev2 = sla.getByRole("group", { name: "Sev 2 SLA" });
+  assert.match(await sev2.innerText(), /50% of Sev 2/);
+  assert.match(await sev2.innerText(), /6 of 8 Beyond SLA overall/);
+  await sev2.getByRole("button", { name: "Sev 2, Beyond SLA: 6" }).click();
+  const evidence = sla.getByRole("region", { name: "Sev 2 — Beyond SLA" });
+  assert.deepEqual(await evidence.getByRole("rowheader").allTextContents(),
+    Array.from({ length: 6 }, (_, index) => `Sev 2-B${index}`));
 });

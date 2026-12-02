@@ -46,16 +46,129 @@ async function downloadReport(page, format, period) {
   return readFile(await file.path());
 }
 
+test("Case 8 shows Workload & Backlog first with carry forward split between Issues and CRs", async (t) => {
+  const page = await openReport(t);
+  const rows = [
+    ["FEB-I1", "2037-02-01", "07_Issue_Closed"],
+    ...Array.from({ length: 12 }, (_, index) => [
+      `MAR-I${index + 1}`,
+      "2037-03-01",
+      index < 9 ? "07_Issue_Closed" : "01_Issue_Open",
+    ]),
+    ...Array.from({ length: 8 }, (_, index) => [
+      `MAR-C${index + 1}`,
+      "2037-03-01",
+      index < 2 ? "18_CR_Closed" : "10_CR_Open",
+    ]),
+  ];
+  await upload(page, { rows });
+  await page.getByLabel("Report month").selectOption("2037-03");
+
+  const workload = page.getByRole("region", { name: "Workload & Backlog" });
+  await workload.waitFor();
+  const reportHeadings = page.getByRole("heading", {
+    name: /^(Workload & Backlog|AI report analysis|Table [1-7]\b)/,
+  });
+  assert.equal((await reportHeadings.allTextContents())[0], "Workload & Backlog");
+  assert.equal(await workload.getByText("March 2037", { exact: true }).isVisible(), true);
+  assert.equal(await workload.getByRole("group", { name: "Opening Backlog", exact: true }).getByText("0", { exact: true }).isVisible(), true);
+  assert.equal(await workload.getByRole("group", { name: "New Opened", exact: true }).getByText("20", { exact: true }).isVisible(), true);
+  const carry = workload.getByRole("group", { name: "Carry Forward", exact: true });
+  assert.equal(await carry.getByText("9", { exact: true }).isVisible(), true);
+  assert.equal(await carry.getByText("3 Issues", { exact: true }).isVisible(), true);
+  const crs = carry.getByRole("button", { name: "Carry Forward, CRs: 6" });
+  await crs.focus();
+  await crs.press("Enter");
+  const evidence = workload.getByRole("region", { name: "Carry Forward — CRs" });
+  assert.deepEqual(await evidence.getByRole("rowheader").allTextContents(), ["MAR-C3", "MAR-C4", "MAR-C5", "MAR-C6", "MAR-C7", "MAR-C8"]);
+
+  await workload.getByRole("button", { name: "View Issues records, Carry Forward: 3" }).click();
+  assert.deepEqual(await workload.getByRole("region", { name: "Carry Forward — Issues" }).getByRole("rowheader").allTextContents(), ["MAR-I10", "MAR-I11", "MAR-I12"]);
+  await page.getByLabel("Report month").selectOption("2037-02");
+  assert.equal(await workload.getByText("February 2037", { exact: true }).isVisible(), true);
+  assert.equal(await workload.getByRole("region", { name: /Carry Forward —/ }).count(), 0);
+});
+
+test("Case 9 shows unverified backlog and charts only known newly opened counts", async (t) => {
+  const page = await openReport(t);
+  await upload(page, { rows: [
+    ...Array.from({ length: 12 }, (_, index) => [`MAR-I${index + 1}`, "2037-03-01", index < 8 ? "07_Issue_Closed" : "01_Issue_Open"]),
+    ...Array.from({ length: 4 }, (_, index) => [`MAR-C${index + 1}`, "2037-03-01", index === 0 ? "18_CR_Closed" : "10_CR_Open"]),
+  ] });
+  await page.getByLabel("Report month").selectOption("2037-03");
+
+  const workload = page.getByRole("region", { name: "Workload & Backlog" });
+  const totalWorkload = workload.getByRole("group", { name: "Total Workload", exact: true });
+  assert.equal(await totalWorkload.getByText("Unverified", { exact: true }).isVisible(), true);
+  assert.equal(await totalWorkload.getByRole("button").count(), 0);
+  const carry = workload.getByRole("group", { name: "Carry Forward", exact: true });
+  assert.equal(await carry.getByText("Unverified", { exact: true }).isVisible(), true);
+  assert.equal(await carry.getByRole("button").count(), 0);
+  const chart = workload.getByRole("group", { name: "New Opened by work type" });
+  assert.equal(await chart.getByRole("button", { name: "View Issues records, New Opened: 12" }).isVisible(), true);
+  assert.equal(await chart.getByRole("button", { name: "View CRs records, New Opened: 4" }).isVisible(), true);
+  await page.getByText("View workload details (Table 2)", { exact: true }).click();
+  const table = page.getByRole("table", { name: "Table 2 — March 2037" });
+  assert.deepEqual(await table.getByRole("row", { name: /^Total Workload/ }).getByRole("cell").allTextContents(), ["Unverified", "Unverified"]);
+  assert.deepEqual(await table.getByRole("row", { name: /^Closed \/ Rejected/ }).getByRole("cell").allTextContents(), ["8", "1"]);
+});
+
+test("Case 11 shows verified zero Issues next to the CR backlog", async (t) => {
+  const page = await openReport(t);
+  await upload(page, { rows: [
+    ["FEB-C1", "2037-02-01", "10_CR_Open"],
+    ...Array.from({ length: 8 }, (_, index) => [`MAR-C${index + 1}`, "2037-03-01", index < 3 ? "18_CR_Closed" : "10_CR_Open"]),
+  ] });
+  await page.getByLabel("Report month").selectOption("2037-03");
+
+  const workload = page.getByRole("region", { name: "Workload & Backlog" });
+  assert.deepEqual(await workload.locator('[role="group"]').all().then(async (groups) => {
+    const names = await Promise.all(groups.map((group) => group.getAttribute("aria-label")));
+    return names.filter((name) => ["Opening Backlog", "New Opened", "Total Workload", "Carry Forward"].includes(name));
+  }), ["Opening Backlog", "New Opened", "Total Workload", "Carry Forward"]);
+  for (const [metric, crs] of [["Opening Backlog", 1], ["New Opened", 8], ["Total Workload", 9], ["Carry Forward", 6]]) {
+    const card = workload.getByRole("group", { name: metric, exact: true });
+    assert.equal(await card.getByRole("button", { name: `${metric}, Issues: 0` }).isVisible(), true);
+    assert.equal(await card.getByRole("button", { name: `${metric}, CRs: ${crs}` }).isVisible(), true);
+  }
+  await workload.getByRole("button", { name: "Total Workload, CRs: 9" }).click();
+  assert.deepEqual(await workload.getByRole("region", { name: "Total Workload — CRs" }).getByRole("rowheader").allTextContents(),
+    ["FEB-C1", ...Array.from({ length: 8 }, (_, index) => `MAR-C${index + 1}`)]);
+  await page.getByText("View workload details (Table 2)", { exact: true }).click();
+  const table = page.getByRole("table", { name: "Table 2 — March 2037" });
+  assert.deepEqual(await table.getByRole("row", { name: /^Total Workload/ }).getByRole("cell").allTextContents(), ["0", "9"]);
+});
+
+test("Case 3 displays total workload and retains matching closing backlog details", async (t) => {
+  const page = await openReport(t);
+  await upload(page, { rows: [
+    ...Array.from({ length: 9 }, (_, index) => [`FEB-I${index + 1}`, "2037-02-01", "01_Issue_Open"]),
+    ...Array.from({ length: 15 }, (_, index) => [`MAR-I${index + 1}`, "2037-03-01", index < 4 ? "07_Issue_Closed" : index === 4 ? "08_Issue_Rejected" : "01_Issue_Open"]),
+  ] });
+  await page.getByLabel("Report month").selectOption("2037-03");
+  const workload = page.getByRole("region", { name: "Workload & Backlog" });
+  const total = workload.getByRole("group", { name: "Total Workload", exact: true });
+  assert.equal(await total.getByText("24", { exact: true }).isVisible(), true);
+  assert.equal(await total.getByRole("button", { name: "Total Workload, Issues: 24" }).isVisible(), true);
+  const carry = workload.getByRole("group", { name: "Carry Forward", exact: true });
+  assert.equal(await carry.getByRole("button", { name: "Carry Forward, Issues: 19" }).isVisible(), true);
+  await page.getByText("View workload details (Table 2)", { exact: true }).click();
+  const table = page.getByRole("table", { name: "Table 2 — March 2037" });
+  assert.deepEqual(await table.getByRole("row", { name: /^Closing Backlog/ }).getByRole("cell").allTextContents(), ["19", "0"]);
+});
+
 test("Table 1 reviews monthly Issues and CRs and is the first worksheet of the downloaded report", async (t) => {
   const page = await openReport(t);
   await upload(page);
   const month = page.getByLabel("Report month");
   await month.selectOption("2026-04");
+  await page.getByText("View workload details (Table 2)", { exact: true }).click();
+  await page.getByText("View reporting period (Table 1)", { exact: true }).click();
   const period = page.getByRole("region", { name: /Table 1.*Issues by Period/ });
   const table = period.getByRole("table", { name: /Table 1.*Issues by Period/ });
   await table.waitFor();
   assert.deepEqual(await page.getByRole("heading", { name: /^Table [12]\b/ }).allTextContents(), [
-    "Table 1 - Number of Issues by Period", "Table 2 — April 2026",
+    "Table 2 — April 2026", "Table 1 - Number of Issues by Period",
   ]);
 
   const monthlyIssues = table.getByRole("button", { name: "April 2026, Issues: 4" });
@@ -101,6 +214,7 @@ test("the browser imports an Archer workbook and reviews the selected month's co
   await upload(page);
   const month = page.getByLabel("Report month");
   await month.selectOption("2026-04");
+  await page.getByText("View workload details (Table 2)", { exact: true }).click();
   const table = page.getByRole("table", { name: "Table 2 — April 2026" });
   assert.deepEqual(await table.getByRole("row").allTextContents(), [
     "MetricIssuesCRs", "Opening Backlog21", "New Opened43", "Total Workload64",
@@ -128,6 +242,8 @@ test("Table 2 downloads the displayed month and preserves numeric and unverified
 
   async function checkMonth(period, monthLabel, counts) {
     await month.selectOption(period);
+    const summary = page.getByText("View workload details (Table 2)", { exact: true });
+    if (!await summary.evaluate((element) => element.parentElement.open)) await summary.click();
     const table = page.getByRole("table", { name: `Table 2 — ${monthLabel}` });
     await table.waitFor();
     await page.getByText(/Missing workbook columns for Table 3.*Severity, SLA Resolutions/).waitFor();
@@ -174,12 +290,14 @@ test("Table 3 reviews contributing rows and exports numeric SLA shares for the s
   const month = page.getByLabel("Report month");
   await month.selectOption("2026-04");
   const april = page.getByRole("region", { name: /Table 3.*April 2026/ });
+  await april.getByText("View SLA details (Table 3)", { exact: true }).click();
   const table = april.getByRole("table", { name: /Table 3/ });
   const grandTotal = table.getByRole("row", { name: /^Grand Total/ });
   assert.deepEqual(await grandTotal.getByRole("cell").allTextContents(), ["-", "3", "1", "2", "33.33%", "66.67%"]);
 
   async function checkEvidence(button, title, ids) {
-    await april.getByRole("button", { name: button }).click();
+    const scope = typeof button === "string" ? table : april;
+    await scope.getByRole("button", { name: button }).click();
     const evidence = april.getByRole("region", { name: title });
     assert.deepEqual(await evidence.getByRole("rowheader").allTextContents(), ids);
   }
@@ -201,6 +319,7 @@ test("Table 3 reviews contributing rows and exports numeric SLA shares for the s
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
+  await page.getByText("View SLA details (Table 3)", { exact: true }).click();
   const may = page.getByRole("table", { name: /Table 3.*May 2026/ });
   assert.deepEqual(
     await may.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
@@ -229,15 +348,16 @@ test("Table 4 traces issues by company and exports counts for the same month as 
   await order.selectOption("dayFirst");
   await month.selectOption("2026-04");
   const april = page.getByRole("region", { name: /Table 4.*April 2026/ });
+  await april.getByText("View company details (Table 4)", { exact: true }).click();
   const table = april.getByRole("table", { name: /Table 4/ });
   await table.waitFor();
   const grandTotal = table.getByRole("row", { name: /^Grand Total/ });
   assert.deepEqual(await grandTotal.getByRole("cell").allTextContents(), ["3", "2", "66.67%", "1", "33.33%"]);
 
-  await april.getByRole("button", { name: "Entity A, Closed: 1" }).click();
+  await april.getByRole("group", { name: "Entity A status" }).getByRole("button", { name: "Entity A, Closed: 1" }).click();
   const closed = april.getByRole("region", { name: "Entity A — Closed" });
   assert.deepEqual(await closed.getByRole("rowheader").allTextContents(), ["A-I1"]);
-  await april.getByRole("button", { name: "Unassigned, Carry Forward: 1" }).click();
+  await table.getByRole("button", { name: "Unassigned, Carry Forward: 1" }).click();
   const carryForward = april.getByRole("region", { name: "Unassigned — Carry Forward" });
   assert.deepEqual(await carryForward.getByRole("rowheader").allTextContents(), ["A-I3"]);
 
@@ -254,6 +374,7 @@ test("Table 4 traces issues by company and exports counts for the same month as 
   assert.equal((await downloadReport(page, "PDF", "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
+  await page.getByText("View company details (Table 4)", { exact: true }).click();
   const may = page.getByRole("table", { name: /Table 4.*May 2026/ });
   await may.waitFor();
   assert.deepEqual(await may.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
@@ -293,6 +414,7 @@ test("Table 5 traces severity counts and exports without requiring SLA columns",
   await order.selectOption("dayFirst");
   await month.selectOption("2026-04");
   const april = page.getByRole("region", { name: /Table 5.*April 2026/ });
+  await april.getByText("View severity details (Table 5)", { exact: true }).click();
   const table = april.getByRole("table", { name: /Table 5/ });
   await table.waitFor();
   assert.deepEqual(await table.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
@@ -300,7 +422,8 @@ test("Table 5 traces severity counts and exports without requiring SLA columns",
   await page.getByText(/Missing workbook columns for Table 3 \(SLA Resolutions\)/).waitFor();
 
   async function checkEvidence(button, title, ids) {
-    await april.getByRole("button", { name: button }).click();
+    const scope = button.startsWith("Review ") ? april : table;
+    await scope.getByRole("button", { name: button }).click();
     const source = april.getByRole("region", { name: title, exact: true });
     assert.deepEqual(await source.getByRole("rowheader").allTextContents(), ids);
   }
@@ -322,6 +445,7 @@ test("Table 5 traces severity counts and exports without requiring SLA columns",
   assert.equal((await downloadReport(page, "PDF", "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
+  await page.getByText("View severity details (Table 5)", { exact: true }).click();
   const may = page.getByRole("table", { name: /Table 5.*May 2026/ });
   await may.waitFor();
   assert.deepEqual(await may.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
@@ -366,6 +490,7 @@ test("Table 6 traces defect type counts and sends composite and excluded codes t
   await order.selectOption("dayFirst");
   await month.selectOption("2026-04");
   const april = page.getByRole("region", { name: /Table 6.*April 2026/ });
+  await april.getByText("View defect type details (Table 6)", { exact: true }).click();
   const table = april.getByRole("table", { name: /Table 6/ });
   await table.waitFor();
   assert.equal(await table.getByRole("rowheader").count(), 18);
@@ -373,12 +498,15 @@ test("Table 6 traces defect type counts and sends composite and excluded codes t
     ["3", "30%", "2", "20%"]);
 
   async function checkEvidence(button, title, ids) {
-    await april.getByRole("button", { name: button, exact: true }).click();
+    const scope = button.startsWith("Review ") ? april : table;
+    await scope.getByRole("button", { name: button, exact: true }).click();
     const evidence = april.getByRole("region", { name: title, exact: true });
     assert.deepEqual(await evidence.getByRole("rowheader").allTextContents(), ids);
   }
 
   await checkEvidence("01_Code/ Enhancement, Closed: 2", "01_Code/ Enhancement — Closed", ["A-I1", "A-I3"]);
+  await april.getByRole("group", { name: "10_New Requirement status" }).getByRole("button", { name: "10_New Requirement, Carry Forward: 1" }).click();
+  assert.deepEqual(await april.getByRole("region", { name: "10_New Requirement — Carry Forward" }).getByRole("rowheader").allTextContents(), ["A-I4"]);
   await checkEvidence("10_New Requirement, Carry Forward: 1", "10_New Requirement — Carry Forward", ["A-I4"]);
   await checkEvidence("Review source rows for Defect Type review", "Defect Type review",
     ["A-I6", "A-I7", "A-I8", "A-I9", "A-I10"]);
@@ -396,6 +524,7 @@ test("Table 6 traces defect type counts and sends composite and excluded codes t
   assert.equal((await downloadReport(page, "PDF", "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
+  await page.getByText("View defect type details (Table 6)", { exact: true }).click();
   const may = page.getByRole("table", { name: /Table 6.*May 2026/ });
   await may.waitFor();
   assert.deepEqual(await may.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
@@ -511,6 +640,7 @@ test("ambiguous Archer text dates require a date order before calculating or dow
 
   await order.selectOption("dayFirst");
   await month.selectOption("2026-06");
+  await page.getByText("View workload details (Table 2)", { exact: true }).click();
   const june = page.getByRole("table", { name: "Table 2 — June 2026" });
   await june.getByRole("button", { name: "Closed / Rejected, Issues: 2" }).click();
   const evidence = page.getByRole("region", { name: "Closed / Rejected — Issues" });
@@ -526,6 +656,7 @@ test("ambiguous Archer text dates require a date order before calculating or dow
   assert.equal(await month.inputValue(), "");
   assert.equal(await page.getByRole("button", { name: /Download (PDF|XLSX)/ }).count(), 0);
   await month.selectOption("2026-08");
+  await page.getByText("View workload details (Table 2)", { exact: true }).click();
   const august = page.getByRole("table", { name: "Table 2 — August 2026" });
   await august.getByRole("button", { name: "Closed / Rejected, Issues: 1" }).click();
   assert.equal(await issue.getByRole("cell").first().textContent(), "2026-08-06 21:05:00");
@@ -541,6 +672,7 @@ test("ambiguous Archer text dates require a date order before calculating or dow
 
   await upload(page, { rows: [...rows, ["AMB-I", "2026-06-08", "Closed"]] });
   await month.selectOption("2026-06");
+  await page.getByText("View workload details (Table 2)", { exact: true }).click();
   assert.equal(await order.count(), 0);
   assert.equal(await june.getByRole("row", { name: /Closed \/ Rejected/ }).textContent(), "Closed / Rejected21");
 });

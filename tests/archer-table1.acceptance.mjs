@@ -32,6 +32,10 @@ test("Table 1 counts Issues and CRs opened in the selected month and agrees with
     ["2026-05", "May 2026", ["0", "1"]],
   ]) {
     await month.selectOption(period, { timeout: 5000 });
+    if (period === "2026-04") {
+      await page.getByText("View reporting period (Table 1)", { exact: true }).click();
+      await page.getByText("View workload details (Table 2)", { exact: true }).click();
+    }
     const table = page.getByRole("table", { name: /Table 1.*Issues by Period/i });
     await table.waitFor({ timeout: 5000 });
     const headings = await table.getByRole("columnheader").allTextContents();

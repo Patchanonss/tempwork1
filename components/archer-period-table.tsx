@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ArcherSourceCount, ArcherSourceRows } from "@/components/archer-source-rows";
 import {
   archerPeriodHeaders,
@@ -9,15 +9,12 @@ import {
   type ArcherSourceEvidence,
 } from "@/lib/archer-report";
 
-export function ArcherPeriodTable({ report, children }: { report: ArcherReport; children: ReactNode }) {
+export function ArcherPeriodTable({ report }: { report: ArcherReport }) {
   const [evidence, setEvidence] = useState<ArcherSourceEvidence | null>(null);
 
   return (
     <section aria-labelledby="table-1-title" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-        <h2 id="table-1-title" className="text-xl font-semibold text-slate-950">{archerPeriodTitle}</h2>
-        {children}
-      </div>
+      <h2 id="table-1-title" className="px-5 pt-5 text-xl font-semibold text-slate-950">{archerPeriodTitle}</h2>
       <div className="overflow-x-auto p-5">
         <table aria-labelledby="table-1-title" className="w-full border-collapse text-sm">
           <thead className="bg-slate-100 text-slate-800">

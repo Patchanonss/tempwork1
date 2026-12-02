@@ -99,6 +99,9 @@ export function ArcherReportAnalysis({ report }: { report: ArcherReport }) {
         )}
       </p>
       {analysis.status === "error" && <p role="alert" className="mt-3 text-sm text-red-700">{analysis.message}</p>}
+      {analysis.status === "success" && analysis.result.mode === "mock" && analysis.result.insights.length > 0 && (
+        <h3 className="mt-3 text-sm font-semibold text-slate-900">Example AI insights</h3>
+      )}
       {analysis.status === "success" && analysis.result.insights.length > 0 && (
         <ul className="mt-3 space-y-3">
           {analysis.result.insights.map(({ observation, limitation, evidenceIds }, index) => (
