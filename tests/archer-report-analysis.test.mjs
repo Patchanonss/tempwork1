@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import ExcelJS from "exceljs";
 import { chromium } from "playwright";
 import { createArcherFixture } from "./archer-fixture.mjs";
 
 const url = process.env.ARCHER_TEST_URL ?? "http://127.0.0.1:3100";
 const endpoint = new URL("/api/analyze", url).toString();
 
-test("dashboard and exports remain usable when analysis fails and is retried", async (t) => {
+test("dashboard and PDF export remain usable when analysis fails and is retried", async (t) => {
   const browser = await chromium.launch({ channel: process.env.ARCHER_BROWSER_CHANNEL });
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -46,32 +45,23 @@ test("dashboard and exports remain usable when analysis fails and is retried", a
   const analysis = page.getByRole("region", { name: "AI report analysis" });
   await analysis.getByText(/Mock mode/).waitFor();
 
-  async function checkDashboardAndExports() {
+  async function checkDashboardAndPdf() {
     const carry = dashboard.getByRole("group", { name: "Carry Forward", exact: true });
     assert.equal(await carry.getByRole("button", { name: "Carry Forward, Issues: 2" }).isVisible(), true);
-    for (const format of ["PDF", "XLSX"]) {
-      const [download] = await Promise.all([
-        page.waitForEvent("download"),
-        page.getByRole("button", { name: `Download ${format}` }).click(),
-      ]);
-      const buffer = await readFile(await download.path());
-      if (format === "PDF") {
-        assert.equal(buffer.subarray(0, 5).toString(), "%PDF-");
-      } else {
-        const exported = new ExcelJS.Workbook();
-        await exported.xlsx.load(buffer);
-        assert.equal(exported.getWorksheet("Table 2").getCell("A2").value, "April 2026");
-        assert.equal(exported.getWorksheet("Table 2").getCell("B10").value, 2);
-      }
-    }
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download PDF" }).click(),
+    ]);
+    const buffer = await readFile(await download.path());
+    assert.equal(buffer.subarray(0, 5).toString(), "%PDF-");
   }
 
-  await checkDashboardAndExports();
+  await checkDashboardAndPdf();
   for (const { message } of failures.slice(0, 1)) {
     await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).check();
     assert.match(await analysis.getByRole("alert").innerText(), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.equal(await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).isEnabled(), true);
-    await checkDashboardAndExports();
+    await checkDashboardAndPdf();
     await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).uncheck();
     await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).check();
     await analysis.getByText("Observations ready for review.").waitFor();

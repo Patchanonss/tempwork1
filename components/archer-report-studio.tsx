@@ -114,7 +114,7 @@ export function ArcherReportStudio() {
                 {months.map((month) => <option key={month} value={month}>{formatArcherMonth(month)}</option>)}
               </select>
             </label>
-            {report && dashboard && <ReportDownloads key={report.period} report={report} dashboard={dashboard} />}
+            {report && dashboard && <ReportPdfDownload key={report.period} dashboard={dashboard} />}
           </div>}
         </div>
         {report && <ArcherReportAnalysis key={report.period} report={report}
@@ -307,43 +307,29 @@ function ReportPanel({ viewId, name, active, children }: { viewId: string; name:
   );
 }
 
-const reportExporters = {
-  PDF: async (_report: ArcherReport, dashboard: ArcherDashboardData) => {
-    const { exportArcherDashboardPdf } = await import("@/lib/export-archer-dashboard-pdf");
-    await exportArcherDashboardPdf(dashboard);
-  },
-  XLSX: async (report: ArcherReport) => {
-    const { exportArcherExcel } = await import("@/lib/export-excel");
-    await exportArcherExcel(report);
-  },
-};
-
-function ReportDownloads({ report, dashboard }: { report: ArcherReport; dashboard: ArcherDashboardData }) {
-  const [pending, setPending] = useState<keyof typeof reportExporters | null>(null);
+function ReportPdfDownload({ dashboard }: { dashboard: ArcherDashboardData }) {
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
-  async function download(format: keyof typeof reportExporters) {
-    setPending(format);
+  async function download() {
+    setPending(true);
     setError("");
     try {
-      await reportExporters[format](report, dashboard);
+      const { exportArcherDashboardPdf } = await import("@/lib/export-archer-dashboard-pdf");
+      await exportArcherDashboardPdf(dashboard);
     } catch {
-      setError(`Could not download the ${format} report. Please try again.`);
+      setError("Could not download the PDF report. Please try again.");
     } finally {
-      setPending(null);
+      setPending(false);
     }
   }
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-2">
-        {(["PDF", "XLSX"] as const).map((format) => (
-          <Button key={format} type="button" variant="outline" disabled={pending !== null} onClick={() => void download(format)} className="h-11 px-2 text-xs sm:px-3 sm:text-sm">
-            <Download aria-hidden="true" />
-            {pending === format ? `Preparing ${format}…` : `Download ${format}`}
-          </Button>
-        ))}
-      </div>
+      <Button type="button" variant="outline" disabled={pending} onClick={download} className="h-11 px-2 text-xs sm:px-3 sm:text-sm">
+        <Download aria-hidden="true" />
+        {pending ? "Preparing PDF…" : "Download PDF"}
+      </Button>
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     </div>
   );

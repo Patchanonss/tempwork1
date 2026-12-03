@@ -24,6 +24,7 @@ const hooks = registerHooks({
 });
 const { POST } = await import("../app/api/analyze/route.ts");
 const { buildAnalysisReport } = await import("../lib/archer-insights/report-tables.ts");
+const { placeDashboardInsights } = await import("../lib/archer-dashboard.ts");
 hooks.deregister();
 
 const workbook = readArcherWorkbook(Uint8Array.from(await createArcherFixture({
@@ -71,6 +72,56 @@ test("analysis route sends only aggregate evidence and handles provider failures
     evidenceIds: ["T1-R1"],
     limitation: "Review April totals.",
   }];
+
+  await t.test("December 2036 has a page 3 summary when live analysis skips Table 6", async (t) => {
+    const records = Array.from({ length: 15 }, (_, index) => ({
+      trackingId: `DEC-${index + 1}`,
+      creationDateTime: "2036-12-01 00:00:00",
+      status: index < 5 ? "07_Issue_Closed" : "01_Issue_Open",
+      defectType: index < 7 ? "02_Configuration" : "03_UI Improvement",
+      sheet: "Archer Data",
+      row: index + 2,
+    }));
+    const december = calculateArcherReport(records, "2036-12");
+    const report = buildAnalysisReport(december);
+    const requestBody = JSON.stringify({ mode: "live", report });
+    const defectEvidenceId = `T6-R${report.tables[5].rows.length}`;
+    const otherInsights = [
+      { observation: "December opened 15 Issues.", evidenceIds: ["T1-R1"], limitation: "Review the December totals." },
+      { observation: "No new Issues had a matched severity.", evidenceIds: ["T3-R6"], limitation: "Review severity coverage." },
+    ];
+    let providerInsights = otherInsights;
+    t.mock.method(globalThis, "fetch", async () => completion(JSON.stringify({ insights: providerInsights })));
+
+    async function placeInsights() {
+      const response = await post(requestBody);
+      assert.equal(response.status, 200);
+      return placeDashboardInsights(december, await response.json());
+    }
+
+    const placed = await placeInsights();
+    assert.equal(placed[0].observation, otherInsights[0].observation);
+    assert.equal(placed[1].observation, otherInsights[1].observation);
+    assert.deepEqual(placed[2], {
+      title: "Table 6 summary",
+      observation: "10 of 15 new Issues with a classified defect type were carried forward (66.67%).",
+    });
+
+    const defectObservation = "December carried forward 10 of the 15 new Issues with a classified defect type.";
+    providerInsights = [...otherInsights, {
+      observation: defectObservation, evidenceIds: ["T1-R1", defectEvidenceId], limitation: "Review the classified cases.",
+    }];
+    assert.deepEqual((await placeInsights())[2], { title: "AI insight", observation: defectObservation });
+
+    const dedicatedObservation = "Table 6 shows 5 closed or rejected classified Issues.";
+    providerInsights.push({
+      observation: dedicatedObservation, evidenceIds: [defectEvidenceId], limitation: "Review the classified cases.",
+    });
+    assert.equal((await placeInsights())[2].observation, dedicatedObservation);
+
+    const unclassified = calculateArcherReport(records.map((record) => ({ ...record, defectType: "" })), "2036-12");
+    assert.equal(placeDashboardInsights(unclassified, { ok: true, mode: "live", insights: [], evidence: [] })[2], undefined);
+  });
 
   await t.test("accepts the 32 KiB boundary and rejects one byte over before contacting the provider", async (t) => {
     const provider = t.mock.method(globalThis, "fetch", async () => completion(JSON.stringify({ insights })));

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import ExcelJS from "exceljs";
 import { chromium } from "playwright";
 import { createArcherRcaFixture, rcaOracle } from "./archer-rca-fixture.mjs";
 
@@ -22,14 +21,14 @@ test("Table 8 shows its review state and the monthly report can export before an
   const rca = page.getByRole("region", { name: /Table 8.*Root Cause Analysis/i });
   await rca.getByText(/no approved findings/i).waitFor({ timeout: 5000 });
 
+  const opened = page.getByRole("group", { name: "New Opened", exact: true });
+  assert.equal(await opened.getByRole("button", { name: "New Opened, Issues: 8" }).isVisible(), true);
+  assert.equal(await opened.getByRole("button", { name: "New Opened, CRs: 1" }).isVisible(), true);
+
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download XLSX", exact: true }).click(),
+    page.getByRole("button", { name: "Download PDF", exact: true }).click(),
   ]);
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await readFile(await download.path()));
-  assert.deepEqual(workbook.worksheets.map(({ name }) => name),
-    ["Table 1", "Table 2", "Table 3", "Table 4", "Table 5", "Table 6", "Table 7"],
-  );
-  assert.deepEqual(workbook.getWorksheet("Table 2").getRow(6).values.slice(1), ["New Opened", 8, 1]);
+  const buffer = await readFile(await download.path());
+  assert.equal(buffer.subarray(0, 5).toString(), "%PDF-");
 });

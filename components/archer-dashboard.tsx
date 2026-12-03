@@ -55,11 +55,12 @@ function Legend({ items }: { items: { label: string; color: string }[] }) {
 
 type ChartSeries = { label: string; color: string; values: number[] };
 
-function Chart({ labels, series, line = false, captions }: {
+function Chart({ labels, series, line = false, captions, wrapLabels = false }: {
   labels: string[];
   series: ChartSeries[];
   line?: boolean;
   captions?: string[];
+  wrapLabels?: boolean;
 }) {
   const chart = useRef<SVGSVGElement>(null);
   const [measuredWidth, setMeasuredWidth] = useState(0);
@@ -75,11 +76,11 @@ function Chart({ labels, series, line = false, captions }: {
   if (!hasData) return <p className="mt-4 text-sm text-[#52627a]">No data available.</p>;
 
   const width = Math.max(225, measuredWidth || (line ? 620 : 440));
-  const height = line ? 216 : 141;
+  const plotHeight = line ? 216 : 141;
   const left = 44;
   const right = width - 8;
   const top = 16;
-  const bottom = height - 34;
+  const bottom = plotHeight - 34;
   const maxValue = Math.max(0, ...series.flatMap(({ values }) => values));
   const step = Math.max(1, Math.ceil(maxValue / 3));
   const span = (right - left) / labels.length;
@@ -87,11 +88,17 @@ function Chart({ labels, series, line = false, captions }: {
   const y = (value: number) => bottom - value / (step * 3) * (bottom - top);
   const barWidth = Math.min(28, span / (series.length + 1));
   const labelLength = Math.max(3, Math.floor((span - 4) / 6));
+  const labelPattern = wrapLabels ? new RegExp(`.{1,${labelLength}}(?:\\s+|$)|.{1,${labelLength}}`, "gu") : null;
+  const labelLines = labels.map((label) => labelPattern
+    ? (label.match(labelPattern) ?? []).map((part) => part.trim()).filter(Boolean)
+    : [label]);
+  const showLabelKey = wrapLabels && (span < 53 || labelLines.some((lines) => lines.length > 3));
+  const height = plotHeight + (wrapLabels && !showLabelKey ? 24 : 0);
   const description = labels.map((label, index) => [
     label, ...series.map(({ label: name, values }) => `${name}: ${captions?.[index] ?? values[index]}`),
   ].join(", ")).join(". ");
 
-  return <svg ref={chart} role="img" aria-label={description} height={height} viewBox={`0 0 ${width} ${height}`} className="mt-2 block w-full tabular-nums">
+  const plot = <svg ref={chart} role="img" aria-label={description} height={height} viewBox={`0 0 ${width} ${height}`} className="mt-2 block w-full tabular-nums">
     {[0, 1, 2, 3].map((index) => <g key={index}>
       <line x1={left} x2={right} y1={y(index * step)} y2={y(index * step)} stroke="#dce5f0" />
       <text x={left - 7} y={y(index * step) + 4} textAnchor="end" fontSize="11" fill={quiet}>{index * step}</text>
@@ -110,25 +117,34 @@ function Chart({ labels, series, line = false, captions }: {
         </g>;
       })}
     </g>)}
-    {labels.map((label, index) => <text key={label} x={x(index)} y={bottom + 16} textAnchor="middle" fontSize="11" fill={quiet}>
-      <title>{label}</title>
-      {label.length > labelLength ? label.slice(0, labelLength - 1) + "…" : label}
-    </text>)}
+    {labels.map((label, index) => {
+      const lines = showLabelKey ? [String(index + 1)] : labelLines[index];
+      return <text key={label} x={x(index)} y={bottom + 16} textAnchor="middle" fontSize="11" fill={quiet}>
+        <title>{label}</title>
+        {lines.map((part, row) => <tspan key={row} x={x(index)} dy={row ? 12 : 0}>
+          {!showLabelKey && part.length > labelLength ? part.slice(0, labelLength - 1) + "…" : part}
+        </tspan>)}
+      </text>;
+    })}
   </svg>;
+
+  return <>
+    {plot}
+    {showLabelKey && <ol aria-label="Chart category labels" className="mt-1 list-decimal space-y-1 ps-6 text-xs text-[#52627a] marker:tabular-nums">
+      {labels.map((label) => <li key={label} className="[overflow-wrap:anywhere]">{label}</li>)}
+    </ol>}
+  </>;
 }
 
 function Ranking({ entries, empty }: { entries: ArcherDashboardData["entities"]; empty: string }) {
   if (!entries.length) return <p className="mt-3 text-sm text-[#52627a]">{empty}</p>;
 
-  return <ol className="mt-3 space-y-1.5">
-    {entries.map(({ label, count }) => <li key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(1rem,0.85fr)_auto] items-center gap-2 text-sm">
-      <span className="[overflow-wrap:anywhere]">{label}</span>
-      <span aria-hidden="true" className="h-2 rounded-sm bg-[#eef2f8]">
-        <span className="block h-full rounded-sm bg-[#486cd3]" style={{ width: `${count / entries[0].count * 100}%` }} />
-      </span>
-      <strong className="min-w-5 text-right tabular-nums">{count}</strong>
-    </li>)}
-  </ol>;
+  return <div className="overflow-x-auto">
+    <div style={entries.length > 5 ? { minWidth: 52 + entries.length * 43 } : undefined}>
+      <Chart wrapLabels labels={entries.map(({ label }) => label)}
+        series={[{ label: "Issues", color: blue, values: entries.map(({ count }) => count) }]} />
+    </div>
+  </div>;
 }
 
 function SlaOutcome({ sla, note }: { sla: ArcherDashboardData["sla"]; note: string }) {
@@ -140,9 +156,10 @@ function SlaOutcome({ sla, note }: { sla: ArcherDashboardData["sla"]; note: stri
   return <>
     <div className="my-5 grid flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
       <div className="grid size-24 place-items-center rounded-full sm:size-28" style={{ background: gradient }}>
-        <strong aria-hidden="true" className="grid size-[76%] place-items-center rounded-full bg-white text-xl tracking-tight">
-          {sla.total ? `${Math.round(beyondPercent)}%` : "N/A"}
-        </strong>
+        <div aria-hidden="true" className="flex size-[76%] flex-col items-center justify-center gap-1 rounded-full bg-white">
+          <strong className="text-xl leading-none tracking-tight">{sla.total ? `${Math.round(beyondPercent)}%` : "N/A"}</strong>
+          <span className="text-[10px] font-medium leading-none text-[#52627a]">Beyond SLA</span>
+        </div>
       </div>
       <dl className="space-y-2 text-sm tabular-nums">
         {([["Beyond SLA", sla.beyond], ["Within SLA", sla.within], ["Unclassified", sla.unclassified]] as const).map(([label, value], index) =>
@@ -232,11 +249,11 @@ export function ArcherDashboard({ data, metricDetails, evidence }: {
         <Panel size={narrow} title="SLA outcomes" subtitle="New Issues with matched severity">
           <SlaOutcome sla={data.sla} note={data.slaNote} />
         </Panel>
-        <Panel size={wide} title="Top 3 Entities" subtitle="New Issues opened in the selected month">
+        <Panel size={half} title="Top 3 Entities" subtitle="New Issues opened in the selected month">
           <Ranking entries={data.entities} empty="No new Issues by entity." />
           {data.entityTie && <p className="mt-2 text-sm text-[#52627a]">Includes entities tied at the cutoff.</p>}
         </Panel>
-        <Panel size={narrow} title="Top 5 Defect Types" subtitle="Among new Issues carried forward">
+        <Panel size={half} title="Top 5 Defect Types" subtitle="Among new Issues carried forward">
           <Ranking entries={data.topDefects} empty="No classified defects carried forward." />
         </Panel>
       </div>

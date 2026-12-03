@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import ExcelJS from "exceljs";
 import { chromium } from "playwright";
 import { aprilRows, createArcherFixture } from "./archer-fixture.mjs";
 
@@ -40,12 +39,12 @@ async function upload(page, options = {}) {
   return workbook;
 }
 
-async function downloadReport(page, format, period) {
+async function downloadPdf(page, period) {
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: `Download ${format}` }).click(),
+    page.getByRole("button", { name: "Download PDF", exact: true }).click(),
   ]);
-  assert.equal(file.suggestedFilename(), format === "PDF" ? `archer-dashboard-${new Date(`${period}-01T00:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).toLowerCase().replace(/\W+/g, "-")}-without-ai.pdf` : `Archer-Table-2-${period}.xlsx`);
+  assert.equal(file.suggestedFilename(), `archer-dashboard-${new Date(`${period}-01T00:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).toLowerCase().replace(/\W+/g, "-")}-without-ai.pdf`);
   return readFile(await file.path());
 }
 
@@ -177,7 +176,7 @@ test("Case 3 displays total workload and retains matching closing backlog detail
   assert.deepEqual(await table.getByRole("row", { name: /^Closing Backlog/ }).getByRole("cell").allTextContents(), ["19", "0"]);
 });
 
-test("Table 1 reviews monthly Issues and CRs and is the first worksheet of the downloaded report", async (t) => {
+test("Table 1 reviews monthly Issues and CRs", async (t) => {
   const page = await openReport(t);
   await upload(page);
   const month = page.getByLabel("Report month");
@@ -215,20 +214,9 @@ test("Table 1 reviews monthly Issues and CRs and is the first worksheet of the d
     const counts = [String(issues), String(crs)];
     assert.deepEqual(await monthly.getByRole("cell").allTextContents(), counts);
     assert.deepEqual(await table.getByRole("row", { name: /^Total Number/ }).getByRole("cell").allTextContents(), counts);
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(await downloadReport(page, "XLSX", value));
-    assert.deepEqual(workbook.worksheets.map(({ name }) => name),
-      ["Table 1", "Table 2", "Table 3", "Table 4", "Table 5", "Table 6", "Table 7"]);
-    const sheet = workbook.getWorksheet("Table 1");
-    assert.deepEqual(sheet.getRows(4, 3).map(({ values }) => values.slice(1)), [
-      ["Period", "Total Issues", "Total CRs"],
-      [label, issues, crs],
-      ["Total Number", issues, crs],
-    ]);
-    assert.deepEqual(workbook.getWorksheet("Table 2").getRow(6).values.slice(1), ["New Opened", issues, crs]);
   }
   assert.equal(await crEvidence.count(), 0);
-  assert.equal((await downloadReport(page, "PDF", "2025-04")).subarray(0, 5).toString(), "%PDF-");
+  assert.equal((await downloadPdf(page, "2025-04")).subarray(0, 5).toString(), "%PDF-");
 });
 
 test("the browser imports an Archer workbook and reviews the selected month's contributing rows", async (t) => {
@@ -256,7 +244,7 @@ test("the browser imports an Archer workbook and reviews the selected month's co
   assert.equal(await evidence.count(), 0);
 });
 
-test("Table 2 downloads the displayed month and preserves numeric and unverified counts in Excel", async (t) => {
+test("Table 2 displays numeric and unverified counts and downloads the selected month as PDF", async (t) => {
   const page = await openReport(t);
   await upload(page);
   const month = page.getByLabel("Report month");
@@ -283,16 +271,10 @@ test("Table 2 downloads the displayed month and preserves numeric and unverified
     ];
     assert.deepEqual(await table.getByRole("row").allTextContents(), rows.map((row) => row.join("")));
 
-    const pdf = await downloadReport(page, "PDF", period);
+    const pdf = await downloadPdf(page, period);
     assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
-
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(await downloadReport(page, "XLSX", period));
-    const sheet = workbook.getWorksheet("Table 2");
-    assert.equal(sheet.getCell("A1").value, "Archer Report - Table 2");
-    assert.equal(sheet.getCell("A2").value, monthLabel);
-    assert.deepEqual(sheet.getRows(4, rows.length).map(({ values }) => values.slice(1)), rows);
-    assert.match(workbook.getWorksheet("Table 3").getCell("A4").value, /Severity, SLA Resolutions/);
+    assert.equal(pdf.toString("latin1").match(/\/Type \/Page\b/g)?.length, 3);
+    assert.equal(await page.getByRole("button", { name: "Download XLSX", exact: true }).count(), 0);
   }
 
   await checkMonth("2026-04", "April 2026", [[2, 1], [4, 3], [6, 4], [2, 2], [4, 2], [4, 2]]);
@@ -303,7 +285,7 @@ test("Table 2 downloads the displayed month and preserves numeric and unverified
   await checkMonth("2026-04", "April 2026", [[0, 0], [4, 3], [4, 3], [2, 2], [2, 1], [2, 1]]);
 });
 
-test("Table 3 reviews contributing rows and exports numeric SLA shares for the selected month", async (t) => {
+test("Table 3 reviews contributing rows and SLA shares for the selected month", async (t) => {
   const page = await openReport(t);
   await upload(page, {
     headers: ["Tracking ID", "Creation Date/Time", "Status", "Severity", "SLA Resolutions"],
@@ -338,15 +320,7 @@ test("Table 3 reviews contributing rows and exports numeric SLA shares for the s
   await checkEvidence(/Review source rows for Missing/, /Missing or unrecognized SLA Resolutions/, ["A-I2"]);
   await checkEvidence(/Review source rows for Unmatched/, "Unmatched severity", ["A-I3"]);
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-  const sheet = workbook.getWorksheet("Table 3");
-  assert.equal(sheet.getCell("A2").value, "April 2026");
-  assert.deepEqual(sheet.getRow(10).values.slice(1), ["Grand Total", "-", 3, 1, 2, 1 / 3, 2 / 3]);
-  assert.equal(sheet.getCell("F10").numFmt, "0.00%");
-  assert.match(sheet.getCell("A13").value, /1 issue has missing or unrecognized.*included in Beyond SLA/);
-  assert.match(sheet.getCell("A14").value, /1 issue has unmatched severity/);
-  const pdf = await downloadReport(page, "PDF", "2026-04");
+  const pdf = await downloadPdf(page, "2026-04");
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
@@ -357,12 +331,9 @@ test("Table 3 reviews contributing rows and exports numeric SLA shares for the s
     ["-", "0", "0", "0", "-", "-"],
   );
   assert.equal(await page.getByRole("region", { name: "Unmatched severity" }).count(), 0);
-  const emptyWorkbook = new ExcelJS.Workbook();
-  await emptyWorkbook.xlsx.load(await downloadReport(page, "XLSX", "2026-05"));
-  assert.deepEqual(emptyWorkbook.getWorksheet("Table 3").getRow(10).values.slice(1), ["Grand Total", "-", 0, 0, 0, "-", "-"]);
 });
 
-test("Table 4 traces issues by company and exports counts for the same month as Tables 2 and 3", async (t) => {
+test("Table 4 traces issues by company for the selected month", async (t) => {
   const page = await openReport(t);
   const headers = ["Tracking ID", "Creation Date/Time", "Status", "Company", "Severity", "SLA Resolutions"];
   const rows = [
@@ -394,17 +365,7 @@ test("Table 4 traces issues by company and exports counts for the same month as 
   const carryForward = april.getByRole("region", { name: "Unassigned — Carry Forward" });
   assert.deepEqual(await carryForward.getByRole("rowheader").allTextContents(), ["A-I3"]);
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-  assert.equal(workbook.getWorksheet("Table 2").getCell("B6").value, 3);
-  assert.equal(workbook.getWorksheet("Table 3").getCell("A2").value, "April 2026");
-  const sheet = workbook.getWorksheet("Table 4");
-  assert.equal(sheet.getCell("A2").value, "April 2026");
-  assert.deepEqual(sheet.getRow(8).values.slice(1), ["Grand Total", 3, 2, 2 / 3, 1, 1 / 3]);
-  assert.equal(sheet.getCell("D8").numFmt, "0.00%");
-  assert.equal(sheet.getCell("F8").numFmt, "0.00%");
-  assert.match(sheet.getCell("A10").value, /Table 2 New Opened/);
-  assert.equal((await downloadReport(page, "PDF", "2026-04")).subarray(0, 5).toString(), "%PDF-");
+  assert.equal((await downloadPdf(page, "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
   await page.getByText("View company details (Table 4)", { exact: true }).click();
@@ -423,14 +384,9 @@ test("Table 4 traces issues by company and exports counts for the same month as 
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Company", exact: true }).click();
   await page.getByText(/Missing workbook column for Table 4.*Company/).waitFor();
-  const missing = new ExcelJS.Workbook();
-  await missing.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-  assert.equal(missing.getWorksheet("Table 2").getCell("B6").value, 3);
-  assert.equal(missing.getWorksheet("Table 3").getCell("C10").value, 3);
-  assert.match(missing.getWorksheet("Table 4").getCell("A4").value, /Company/);
 });
 
-test("Table 5 traces severity counts and exports without requiring SLA columns", async (t) => {
+test("Table 5 traces severity counts without requiring SLA columns", async (t) => {
   const page = await openReport(t);
   const headers = ["Tracking ID", "Creation Date/Time", "Status", "Severity", "Company"];
   const rows = [
@@ -473,17 +429,7 @@ test("Table 5 traces severity counts and exports without requiring SLA columns",
   await checkEvidence("Sev 2, Carry Forward: 1", "Sev 2 — Carry Forward", ["A-I3"]);
   await checkEvidence("Review source rows for Unmatched severity", "Unmatched severity", ["A-I4", "A-I5"]);
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-  assert.equal(workbook.getWorksheet("Table 2").getCell("B6").value, 5);
-  const sheet = workbook.getWorksheet("Table 5");
-  assert.equal(sheet.getCell("A2").value, "April 2026");
-  assert.deepEqual(sheet.getRow(10).values.slice(1), ["Grand Total", 2, 2 / 5, 1, 1 / 5]);
-  assert.equal(sheet.getCell("C10").numFmt, "0.00%");
-  assert.equal(sheet.getCell("E10").numFmt, "0.00%");
-  assert.match(sheet.getCell("A12").value, /Table 2 New Opened/);
-  assert.match(sheet.getCell("A13").value, /2 issues have unmatched severity.*percentage denominator.*Grand Total/);
-  assert.equal((await downloadReport(page, "PDF", "2026-04")).subarray(0, 5).toString(), "%PDF-");
+  assert.equal((await downloadPdf(page, "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
   await page.getByText("View severity details (Table 5)", { exact: true }).click();
@@ -502,11 +448,6 @@ test("Table 5 traces severity counts and exports without requiring SLA columns",
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Severity", exact: true }).click();
   await page.getByText(/Missing workbook column for Table 5 \(Severity\)/).waitFor();
-  const missing = new ExcelJS.Workbook();
-  await missing.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-  assert.equal(missing.getWorksheet("Table 2").getCell("B6").value, 5);
-  assert.equal(missing.getWorksheet("Table 4").getCell("B7").value, 5);
-  assert.match(missing.getWorksheet("Table 5").getCell("A4").value, /Severity/);
 });
 
 test("Table 6 traces defect type counts and sends composite and excluded codes to review", async (t) => {
@@ -556,17 +497,7 @@ test("Table 6 traces defect type counts and sends composite and excluded codes t
   await checkEvidence("Review source rows for Defect Type review", "Defect Type review",
     ["A-I6", "A-I7", "A-I8", "A-I9", "A-I10"]);
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-  assert.equal(workbook.getWorksheet("Table 2").getCell("B6").value, 10);
-  const sheet = workbook.getWorksheet("Table 6");
-  assert.equal(sheet.getCell("A2").value, "April 2026");
-  assert.deepEqual(sheet.getRow(22).values.slice(1), ["Grand Total", 3, 3 / 10, 2, 2 / 10]);
-  assert.equal(sheet.getCell("C22").numFmt, "0.00%");
-  assert.equal(sheet.getCell("E22").numFmt, "0.00%");
-  assert.match(sheet.getCell("A24").value, /Table 2 New Opened/);
-  assert.match(sheet.getCell("A25").value, /5 issues need Defect Type review.*percentage denominator.*Grand Total/);
-  assert.equal((await downloadReport(page, "PDF", "2026-04")).subarray(0, 5).toString(), "%PDF-");
+  assert.equal((await downloadPdf(page, "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
   await page.getByText("View defect type details (Table 6)", { exact: true }).click();
@@ -585,12 +516,6 @@ test("Table 6 traces defect type counts and sends composite and excluded codes t
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Defect Type", exact: true }).click();
   await page.getByText(/Missing workbook column for Table 6 \(Defect Type\)/).waitFor();
-  const missing = new ExcelJS.Workbook();
-  await missing.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-  assert.deepEqual(["Table 2", "Table 3", "Table 4", "Table 5"].map((name) => missing.getWorksheet(name).getCell("A2").value),
-    ["April 2026", "April 2026", "April 2026", "April 2026"]);
-  assert.equal(missing.getWorksheet("Table 5").getCell("B10").value, 4);
-  assert.match(missing.getWorksheet("Table 6").getCell("A4").value, /Defect Type/);
 });
 
 test("Table 7 traces company and severity counts, their totals, and unmatched rows", async (t) => {
@@ -635,19 +560,7 @@ test("Table 7 traces company and severity counts, their totals, and unmatched ro
   await checkEvidence("Grand Total, Grand Total: 3", "Grand Total — Grand Total", ["A-I1", "A-I2", "A-I3"]);
   await checkEvidence("Review source rows for Unmatched severity", "Unmatched severity", ["A-I4", "A-I5"]);
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-  assert.equal(workbook.getWorksheet("Table 2").getCell("B6").value, 5);
-  const sheet = workbook.getWorksheet("Table 7");
-  assert.equal(sheet.getCell("A2").value, "April 2026");
-  assert.deepEqual(sheet.getRows(5, 4).map(({ values }) => values.slice(1)), [
-    ["Entity A", 1, 0, 1, 0, 0, 2],
-    ["Entity B", 0, 0, 0, 0, 0, 0],
-    ["Unassigned", 1, 0, 0, 0, 0, 1],
-    ["Grand Total", 2, 0, 1, 0, 0, 3],
-  ]);
-  assert.match(sheet.getCell("A10").value, /only Issues with a matched severity.*2 issues have unmatched severity/);
-  assert.equal((await downloadReport(page, "PDF", "2026-04")).subarray(0, 5).toString(), "%PDF-");
+  assert.equal((await downloadPdf(page, "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
   const may = page.getByRole("table", { name: /Table 7.*May 2026/ });
@@ -667,11 +580,6 @@ test("Table 7 traces company and severity counts, their totals, and unmatched ro
   await page.getByRole("tab", { name: "Company", exact: true }).click();
     const message = `Missing workbook ${removed.length === 1 ? "column" : "columns"} for Table 7 (${expected}).`;
     await page.getByText(message, { exact: true }).waitFor();
-    const missing = new ExcelJS.Workbook();
-    await missing.xlsx.load(await downloadReport(page, "XLSX", "2026-04"));
-    assert.equal(missing.getWorksheet("Table 2").getCell("B6").value, 5);
-    assert.equal(missing.getWorksheet("Table 6").getCell("A7").value, "03_UI Improvement");
-    assert.equal(missing.getWorksheet("Table 7").getCell("A4").value, message);
   }
 });
 
@@ -719,13 +627,8 @@ test("ambiguous Archer text dates require a date order before calculating or dow
   assert.equal(await issue.getByRole("cell").first().textContent(), "2026-08-06 21:05:00");
   assert.equal(await august.getByRole("row", { name: /Closed \/ Rejected/ }).textContent(), "Closed / Rejected11");
 
-  const pdf = await downloadReport(page, "PDF", "2026-08");
+  const pdf = await downloadPdf(page, "2026-08");
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
-  const excel = new ExcelJS.Workbook();
-  await excel.xlsx.load(await downloadReport(page, "XLSX", "2026-08"));
-  const sheet = excel.getWorksheet("Table 2");
-  assert.equal(sheet.getCell("A2").value, "August 2026");
-  assert.deepEqual(sheet.getRow(8).values.slice(1), ["Closed / Rejected", 1, 1]);
 
   await upload(page, { rows: [...rows, ["AMB-I", "2026-06-08", "Closed"]] });
   await month.selectOption("2026-06");

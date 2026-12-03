@@ -2,6 +2,7 @@ import {
   archerCompanySeverityHeaders,
   archerUnverified,
   formatArcherMonth,
+  formatArcherPercent,
   isArcherCr,
   type ArcherRecord,
   type ArcherReport,
@@ -110,12 +111,27 @@ export function placeDashboardInsights(report: ArcherReport, result: ReportAnaly
   const evidenceTables = new Map(result.evidence.map(({ id, table }) => [id, table]));
   const insights: ArcherDashboardData["insights"] = [];
   const title = result.mode === "live" ? "AI insight" : "Example AI insight";
+  let secondaryDefectInsight: DashboardInsight | undefined;
 
   for (const { observation, evidenceIds } of result.insights) {
-    const firstTable = evidenceIds.map((id) => evidenceTables.get(id)).find((table) => table !== undefined);
+    const tables = evidenceIds.map((id) => evidenceTables.get(id));
+    const firstTable = tables.find((table) => table !== undefined);
     const section = firstTable === undefined ? undefined : sections.get(firstTable);
-    if (section !== undefined && !insights[section]) {
-      insights[section] = { title, observation: observation.replace(/\s+/g, " ").trim() };
+    const insight = { title, observation: observation.replace(/\s+/g, " ").trim() };
+    if (section !== undefined) insights[section] ??= insight;
+    if (section !== 2 && tables.includes(6)) secondaryDefectInsight ??= insight;
+  }
+
+  if (secondaryDefectInsight) insights[2] ??= secondaryDefectInsight;
+  if (!insights[2]) {
+    const defectTotal = report.issueStatusByDefectType.rows?.at(-1);
+    const carry = defectTotal?.carryForward.length ?? 0;
+    const classified = (defectTotal?.closed.length ?? 0) + carry;
+    if (classified > 0) {
+      insights[2] = {
+        title: "Table 6 summary",
+        observation: `${carry} of ${classified} new Issues with a classified defect type were carried forward (${formatArcherPercent(carry / classified)}).`,
+      };
     }
   }
 

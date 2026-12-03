@@ -102,14 +102,16 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
       text(content.table2Summary, margin + inset, y + 22, { bold: true, size: 9, maxWidth: available });
     }
     if (content.observation) {
+      // Helvetica's WinAnsi encoding does not support these Unicode hyphens.
+      const observation = content.observation.replace(/[\u2010\u2011]/g, "-");
       const observationY = content.table2Summary ? 33 : page === 1 ? 22 : 29;
       const maxLines = 4;
       let size = page === 1 ? 10 : 12;
-      setTextFont(content.observation, size);
-      while (size > 9 && doc.splitTextToSize(content.observation, available).length >= maxLines) {
-        setTextFont(content.observation, --size);
+      setTextFont(observation, size);
+      while (size > 9 && doc.splitTextToSize(observation, available).length >= maxLines) {
+        setTextFont(observation, --size);
       }
-      wrap(content.observation, margin + inset, y + observationY, available, size, "#492719", maxLines);
+      wrap(observation, margin + inset, y + observationY, available, size, "#492719", maxLines);
     }
   }
 
@@ -121,7 +123,7 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
     }
   }
 
-  function axis(bounds: Bounds, labels: string[], maximum: number) {
+  function axis(bounds: Bounds, labels: string[], maximum: number, labelLines = 1) {
     const steps = 3;
     const step = Math.max(1, Math.ceil(maximum / steps));
     const max = step * steps;
@@ -138,17 +140,23 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
     const unit = chartWidth / labels.length;
     const center = (index: number) => left + unit * (index + 0.5);
     labels.forEach((label, index) => {
-      text(label, center(index), y + h + 13, { align: "center", color: quiet, size: 8, maxWidth: unit - 3 });
+      const maxWidth = unit - 3;
+      setTextFont(label, 8);
+      const lines: string[] = labelLines > 1 ? doc.splitTextToSize(label, maxWidth) : [label];
+      lines.slice(0, labelLines).forEach((part, row) => {
+        const content = row === labelLines - 1 && lines.length > labelLines ? part + "…" : part;
+        text(content, center(index), y + h + 13 + row * 10, { align: "center", color: quiet, size: 8, maxWidth });
+      });
     });
     return { valueY, center, unit };
   }
 
-  function columnChart(bounds: Bounds, labels: string[], series: Series[]) {
+  function columnChart(bounds: Bounds, labels: string[], series: Series[], labelLines = 1) {
     if (!labels.length) {
       text("No data to display.", bounds.x + 12, bounds.y + 12, { color: quiet });
       return;
     }
-    const { center, valueY, unit } = axis(bounds, labels, Math.max(0, ...series.flatMap(({ values }) => values)));
+    const { center, valueY, unit } = axis(bounds, labels, Math.max(0, ...series.flatMap(({ values }) => values)), labelLines);
     const barWidth = Math.min(24, unit * 0.64 / series.length);
     series.forEach(({ color, values, annotations }, seriesIndex) => {
       values.forEach((value, index) => {
@@ -189,19 +197,15 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
 
   function rankings(bounds: Bounds, entries: ArcherDashboardData["entities"], empty: string, note?: string) {
     const visible = entries.slice(0, 5);
-    const max = Math.max(1, ...visible.map(({ count }) => count));
     const { x, y, w, h } = bounds;
-    if (!visible.length) text(empty, x + 11, y + 53, { color: quiet, size: 9 });
-    visible.forEach(({ label, count }, index) => {
-      const at = y + 52 + index * 14;
-      const barX = x + w * 0.56;
-      const barWidth = w * 0.44 - 29;
-      text(label, x + 11, at, { size: 9, maxWidth: barX - x - 15 });
-      doc.setFillColor("#eef2f8").roundedRect(barX, at - 6, barWidth, 5, 2, 2, "F");
-      if (count) doc.setFillColor(blue).roundedRect(barX, at - 6, barWidth * count / max, 5, 2, 2, "F");
-      text(count, x + w - 11, at, { size: 9, align: "right", bold: true });
-    });
-    const endNote = entries.length > visible.length ? `Showing ${visible.length} of ${entries.length} tied/leading entities. See XLSX for all.` : note;
+    if (!visible.length) {
+      text(empty, x + 11, y + 53, { color: quiet, size: 9 });
+      return;
+    }
+    columnChart({ ...bounds, y: y + 49, h: 44 }, visible.map(({ label }) => label), [
+      { color: blue, values: visible.map(({ count }) => count) },
+    ], 2);
+    const endNote = entries.length > visible.length ? `Showing ${visible.length} of ${entries.length} tied/leading entities. See the dashboard for all.` : note;
     if (endNote) text(endNote, x + 11, y + h - 9, { color: quiet, size: 8, maxWidth: w - 22 });
   }
 
@@ -230,9 +234,10 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
       doc.setFillColor(orange).lines(segments, cx, cy, [1, 1], "F", true);
     }
     doc.setFillColor("#ffffff").circle(cx, cy, 29, "F");
-    text(sla.total ? `${Math.round(beyondShare * 100)}%` : "N/A", cx, cy + 4, {
+    text(sla.total ? `${Math.round(beyondShare * 100)}%` : "N/A", cx, cy + 1, {
       bold: true, size: 15, align: "center",
     });
+    text("Beyond SLA", cx, cy + 11, { size: 7, color: quiet, align: "center" });
     ([
       ["Beyond SLA", sla.beyond, orange],
       ["Within SLA", sla.within, quiet],
@@ -274,7 +279,7 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
       });
     });
     if (visible.length < data.heatmap.length) text(
-      `Top ${visible.length} companies by new Issues. See XLSX for all.`,
+      `Top ${visible.length} companies by new Issues. See Table 7 for all.`,
       x + 11, y + bounds.h - 9, { size: 8, color: quiet },
     );
   }
@@ -327,8 +332,8 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
   panel(slaPanel, "SLA outcomes", "New Issues with matched severity");
   slaDonut(slaPanel);
   const rankY = trendPanel.y + trendPanel.h + gap;
-  const entityRank = { x: margin, y: rankY, w: wide, h: 130 };
-  const defectRank = { ...entityRank, x: slaPanel.x, w: slaPanel.w };
+  const entityRank = { x: margin, y: rankY, w: half, h: 138 };
+  const defectRank = { ...entityRank, x: margin + half + gap };
   panel(entityRank, "Top 3 Entities", "New Issues opened in the selected month");
   rankings(entityRank, data.entities, "No new Issues by entity.", data.entityTie ? "Includes entities tied at the cutoff." : undefined);
   panel(defectRank, "Top 5 Defect Types", "Among new Issues carried forward");
@@ -354,7 +359,7 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
     values: companies.map(({ count }) => count),
   }]);
   if (companies.length < data.companies.length) text(
-    `Showing top ${companies.length} of ${data.companies.length} companies. See XLSX for all.`,
+    `Showing top ${companies.length} of ${data.companies.length} companies. See Table 4 for all.`,
     second.x + 11, second.y + second.h - 7, { color: quiet, size: 8 },
   );
   panel(third, "Status by severity", "New Issues, by severity and status");
