@@ -118,7 +118,7 @@ export function ArcherReportStudio() {
           </div>}
         </div>
         {report && <ArcherReportAnalysis key={report.period} report={report}
-          onInclude={(result) => setIncluded(result ? { report, insights: placeDashboardInsights(result) } : null)} />}
+          onInclude={(result) => setIncluded(result ? { report, insights: placeDashboardInsights(report, result) } : null)} />}
         {source && ambiguousDate && (
           <div className="space-y-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950">
             <p id="date-order-help" role="status">

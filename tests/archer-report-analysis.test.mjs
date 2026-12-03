@@ -223,6 +223,77 @@ test("live insight appears in the dashboard and the PDF toggle resets on month c
   assert.match(await pdfFilename(), /without-ai\.pdf$/);
 });
 
+test("dashboard includes Table 2 workload and carry forward when AI overlooks CRs", async (t) => {
+  const browser = await chromium.launch({ channel: process.env.ARCHER_BROWSER_CHANNEL });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  let slaOnly = false;
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { mode: "live" } });
+    const evidenceId = slaOnly ? "T3-R6" : "T2-R1";
+    return route.fulfill({ json: {
+      ok: true, mode: "live",
+      insights: [{ observation: "Issue metrics were reviewed.", limitation: "Review the records.", evidenceIds: [evidenceId] }],
+      evidence: [{ id: evidenceId, table: slaOnly ? 3 : 2, headers: ["Metric", "Issues", "CRs"], values: ["Opening Backlog", 0, 1] }],
+    } });
+  });
+  await page.goto(url);
+  const cases = [
+    {
+      name: "cr-only.xlsx",
+      rows: [
+        ["FEB-C1", "2037-02-01", "10_CR_Open"],
+        ...Array.from({ length: 8 }, (_, index) => [
+          `MAR-C${index + 1}`, "2037-03-01", index < 3 ? "18_CR_Closed" : "10_CR_Open",
+        ]),
+      ],
+      summary: "Table 2 | Total Workload: 0 Issues / 9 CRs | Carry Forward: 0 Issues / 6 CRs",
+    },
+    {
+      name: "mixed.xlsx",
+      rows: [
+        ["FEB-I1", "2037-02-01", "07_Issue_Closed"],
+        ...Array.from({ length: 12 }, (_, index) => [
+          `MAR-I${index + 1}`, "2037-03-01", index < 9 ? "07_Issue_Closed" : "01_Issue_Open",
+        ]),
+        ...Array.from({ length: 8 }, (_, index) => [
+          `MAR-C${index + 1}`, "2037-03-01", index < 2 ? "18_CR_Closed" : "10_CR_Open",
+        ]),
+      ],
+      summary: "Table 2 | Total Workload: 12 Issues / 8 CRs | Carry Forward: 3 Issues / 6 CRs",
+    },
+    {
+      name: "missing-prior.xlsx",
+      rows: [["MAR-C1", "2037-03-01", "10_CR_Open"]],
+      summary: "Table 2 | Total Workload: Unverified | Carry Forward: Unverified",
+    },
+  ];
+
+  for (const { name, rows, summary } of cases) {
+    slaOnly = name === "missing-prior.xlsx";
+    await page.getByLabel("Archer workbook").setInputFiles({
+      name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: await createArcherFixture({ rows }),
+    });
+    await page.getByText(name, { exact: true }).waitFor();
+    await page.getByLabel("Report month").selectOption("2037-03");
+    const toggle = page.getByRole("checkbox", { name: "Include AI insights in preview and PDF" });
+    const dashboard = page.getByRole("region", { name: "Monthly operations dashboard" });
+    assert.equal(await dashboard.getByText(summary, { exact: true }).count(), 0);
+    await toggle.check();
+    await dashboard.getByText(summary, { exact: true }).waitFor();
+    if (slaOnly) {
+      assert.equal(await dashboard.getByRole("heading", { name: "Report summary" }).isVisible(), true);
+      assert.equal(await dashboard.getByText("Issue metrics were reviewed.", { exact: true }).count(), 0);
+      assert.equal(await page.getByRole("region", { name: "SLA, company & severity" }).getByText("Issue metrics were reviewed.", { exact: true }).isVisible(), true);
+    } else {
+      assert.equal(await dashboard.getByText("Issue metrics were reviewed.", { exact: true }).isVisible(), true);
+    }
+    await toggle.uncheck();
+    assert.equal(await dashboard.getByText(summary, { exact: true }).count(), 0);
+  }
+});
+
 test("analysis rejects raw workbook data, incomplete reports and oversized submissions", async () => {
   for (const [body, status, code] of [
     [{ mode: "mock", workbook: "raw data" }, 400, "invalid_request"],

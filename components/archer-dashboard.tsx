@@ -39,7 +39,8 @@ function Sheet({ title, period, insight, expandedInsight, children }: {
     {children}
     {insight && <aside className="rounded-lg border-l-4 border-[#bf5e33] bg-[#ffeddf] px-4 py-3 text-[#492719] in-[[data-expanded-insight]]:px-5 in-[[data-expanded-insight]]:py-5">
       <h3 className="font-bold text-[#823b23]">{insight.title}</h3>
-      <p className="mt-1 max-w-[90ch] font-semibold [overflow-wrap:anywhere] in-[[data-expanded-insight]]:text-lg">{insight.observation}</p>
+      {insight.table2Summary && <p className="mt-1 text-sm font-semibold">{insight.table2Summary}</p>}
+      {insight.observation && <p className="mt-1 max-w-[90ch] font-semibold [overflow-wrap:anywhere] in-[[data-expanded-insight]]:text-lg">{insight.observation}</p>}
     </aside>}
   </section>;
 }

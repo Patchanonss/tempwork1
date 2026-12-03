@@ -14,7 +14,7 @@ export const dashboardMetrics = ["Opening Backlog", "New Opened", "Closed / Reje
 type RankedCount = { label: string; count: number };
 type StatusCounts = { label: string; closed: number; carry: number };
 export type ReportAnalysisResult = Extract<AnalysisResponse, { ok: true }>;
-export type DashboardInsight = { title: string; observation: string };
+export type DashboardInsight = { title: string; observation?: string; table2Summary?: string };
 
 export interface ArcherDashboardData {
   period: string;
@@ -105,7 +105,7 @@ export function buildArcherDashboard(report: ArcherReport, records: ArcherRecord
   };
 }
 
-export function placeDashboardInsights(result: ReportAnalysisResult): ArcherDashboardData["insights"] {
+export function placeDashboardInsights(report: ArcherReport, result: ReportAnalysisResult): ArcherDashboardData["insights"] {
   const sections = new Map([[1, 0], [2, 0], [3, 1], [4, 1], [5, 1], [6, 2], [7, 1]]);
   const evidenceTables = new Map(result.evidence.map(({ id, table }) => [id, table]));
   const insights: ArcherDashboardData["insights"] = [];
@@ -118,5 +118,18 @@ export function placeDashboardInsights(result: ReportAnalysisResult): ArcherDash
       insights[section] = { title, observation: observation.replace(/\s+/g, " ").trim() };
     }
   }
+
+  const workloadRows = report.metrics.filter(({ label }) => label === "Total Workload" || label === "Carry Forward");
+  const workloadSummary = workloadRows.map(({ label, issues, crs }) => {
+    const counts = issues.value === null && crs.value === null
+      ? archerUnverified
+      : `${issues.value ?? archerUnverified} Issues / ${crs.value ?? archerUnverified} CRs`;
+    return `${label}: ${counts}`;
+  });
+  insights[0] = {
+    title: "Report summary",
+    ...insights[0],
+    table2Summary: ["Table 2", ...workloadSummary].join(" | "),
+  };
   return insights;
 }

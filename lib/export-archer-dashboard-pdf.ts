@@ -90,20 +90,27 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
   function insight(page: number, y: number) {
     const content = data.insights?.[page - 1];
     if (!content) return;
-    const h = page === 1 ? 60 : 70;
+    const h = page === 1 ? 72 : 70;
     const inset = page === 1 ? 12 : 16;
     const available = width - 2 * inset;
-    let size = page === 1 ? 10 : 12;
-    setTextFont(content.observation, size);
-    while (size > 9 && doc.splitTextToSize(content.observation, available).length > 3) {
-      setTextFont(content.observation, --size);
-    }
     rectangle({ x: margin, y, w: width, h }, "#ffeddf", "#ffeddf");
     doc.setFillColor("#bf5e33").rect(margin, y + 5, 2.5, h - 10, "F");
     text(content.title, margin + inset, y + (page === 1 ? 13 : 17), {
       color: "#823b23", bold: true, size: page === 1 ? 9 : 11,
     });
-    wrap(content.observation, margin + inset, y + (page === 1 ? 22 : 29), available, size, "#492719", 4);
+    if (content.table2Summary) {
+      text(content.table2Summary, margin + inset, y + 22, { bold: true, size: 9, maxWidth: available });
+    }
+    if (content.observation) {
+      const observationY = content.table2Summary ? 33 : page === 1 ? 22 : 29;
+      const maxLines = 4;
+      let size = page === 1 ? 10 : 12;
+      setTextFont(content.observation, size);
+      while (size > 9 && doc.splitTextToSize(content.observation, available).length >= maxLines) {
+        setTextFont(content.observation, --size);
+      }
+      wrap(content.observation, margin + inset, y + observationY, available, size, "#492719", maxLines);
+    }
   }
 
   function legend(x: number, y: number, items: [string, string][]) {
@@ -312,7 +319,7 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
     text(total, x + 11, 106, { size: 23, bold: true, color: emphasized ? "#244ab0" : ink });
     text(detail, x + 11, 121, { size: 8, color: quiet, maxWidth: kpiWidth - 22 });
   });
-  const trendPanel = { x: margin, y: 140, w: wide, h: data.insights[0] ? 224 : 252 };
+  const trendPanel = { x: margin, y: 140, w: wide, h: data.insights[0] ? 204 : 252 };
   const slaPanel = { ...trendPanel, x: margin + wide + gap, w: width - wide - gap };
   panel(trendPanel, "New work over time", "New Opened per month");
   legend(margin + 11, 190, [["Issues", blue], ["CRs", teal]]);
