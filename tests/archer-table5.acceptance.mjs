@@ -30,6 +30,8 @@ test("Table 5 reports status by severity without SLA data and uses all April Iss
     buffer: await createArcherFixture({ rows, headers }),
   });
   await page.getByLabel("Report month").selectOption("2026-04", { timeout: 5000 });
+  await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
+  await page.getByRole("tab", { name: "Severity", exact: true }).click();
   await page.getByText("View severity details (Table 5)", { exact: true }).click();
   const table = page.getByRole("table", { name: /Table 5.*Severity/i });
   await table.waitFor({ timeout: 5000 });

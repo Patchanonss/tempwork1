@@ -156,7 +156,12 @@ const severityTargets = [
 
 const severityLabels = severityTargets.map(([severity]) => severity);
 const severityStatusLabels = [...severityLabels].reverse();
-const severityByValue = new Map(severityLabels.map((label) => [normalizeSeverity(label), label]));
+const severityByValue = new Map([
+  ...severityLabels.map((label) => [normalizeSeverity(label), label] as const),
+  ["sev2", "Sev 2"],
+  ["high", "Sev 3 - High"],
+  ["medium", "Sev 3 - Medium"],
+]);
 export const archerCompanySeverityTitle = "Table 7 - Issues by Company and Severity";
 export const archerCompanySeverityHeaders = ["Company", ...severityLabels, "Grand Total"];
 
@@ -507,6 +512,10 @@ function groupMetrics(
   ];
 }
 
+export function isArcherCr({ status }: ArcherRecord) {
+  return /CR/i.test(status);
+}
+
 export function calculateArcherReport(
   records: ArcherRecord[],
   period: string,
@@ -517,18 +526,17 @@ export function calculateArcherReport(
   const priorPeriod = previousMonth(period);
   const prior = records.filter(({ creationDateTime }) => creationDateTime.slice(0, 7) === priorPeriod);
   const current = records.filter(({ creationDateTime }) => creationDateTime.slice(0, 7) === period);
-  const isCr = ({ status }: ArcherRecord) => /CR/i.test(status);
   const openingBacklogVerified = prior.length > 0;
-  const currentIssues = current.filter((record) => !isCr(record));
-  const newOpened = { issues: count(currentIssues), crs: count(current.filter(isCr)) };
+  const currentIssues = current.filter((record) => !isArcherCr(record));
+  const newOpened = { issues: count(currentIssues), crs: count(current.filter(isArcherCr)) };
   const hasSeverityColumn = !missingSlaColumns.includes("Severity");
   const issues = groupMetrics(
-    prior.filter((record) => !isCr(record)),
+    prior.filter((record) => !isArcherCr(record)),
     newOpened.issues,
     false,
     openingBacklogVerified,
   );
-  const crs = groupMetrics(prior.filter(isCr), newOpened.crs, true, openingBacklogVerified);
+  const crs = groupMetrics(prior.filter(isArcherCr), newOpened.crs, true, openingBacklogVerified);
   const labels = [
     "Opening Backlog",
     "New Opened",

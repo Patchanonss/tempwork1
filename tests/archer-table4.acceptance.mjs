@@ -29,6 +29,8 @@ test("Table 4 reports April company counts and shares of all April Issues", asyn
     buffer: await createArcherFixture({ rows, headers }),
   });
   await page.getByLabel("Report month").selectOption("2026-04", { timeout: 5000 });
+  await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
+  await page.getByRole("tab", { name: "Company", exact: true }).click();
   await page.getByText("View company details (Table 4)", { exact: true }).click();
   const table = page.getByRole("table", { name: /Table 4.*Company/i });
   await table.waitFor({ timeout: 5000 });

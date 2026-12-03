@@ -1,21 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { insightLimits, type AnalysisResponse, type InsightMode, type TableEvidence } from "@/lib/archer-insights/contract";
+import type { ReportAnalysisResult } from "@/lib/archer-dashboard";
 import { buildAnalysisReport } from "@/lib/archer-insights/report-tables";
 import { formatArcherMonth, type ArcherReport } from "@/lib/archer-report";
 
 type Analysis =
   | { status: "idle" | "pending" }
   | { status: "error"; message: string }
-  | { status: "success"; result: Extract<AnalysisResponse, { ok: true }> };
+  | { status: "success"; result: ReportAnalysisResult };
 
 const path = "/api/analyze";
 
-export function ArcherReportAnalysis({ report }: { report: ArcherReport }) {
+export function ArcherReportAnalysis({ report, onInclude }: {
+  report: ArcherReport;
+  onInclude: (result: ReportAnalysisResult | null) => void;
+}) {
   const [mode, setMode] = useState<InsightMode | "loading" | "unavailable">("loading");
   const [analysis, setAnalysis] = useState<Analysis>({ status: "idle" });
+  const [included, setIncluded] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -57,6 +61,7 @@ export function ArcherReportAnalysis({ report }: { report: ArcherReport }) {
         setAnalysis({ status: "error", message: result.error.message });
       } else if (response.ok && result.ok === true && Array.isArray(result.insights) && Array.isArray(result.evidence)) {
         setAnalysis({ status: "success", result });
+        onInclude(result);
       } else {
         throw new Error("Unexpected analysis response");
       }
@@ -67,8 +72,24 @@ export function ArcherReportAnalysis({ report }: { report: ArcherReport }) {
         : "Could not complete the report analysis. Try again.";
       setAnalysis({ status: "error", message });
     } finally {
-      inFlight.current = null;
+      if (inFlight.current === controller) inFlight.current = null;
     }
+  }
+
+  function changeIncluded(checked: boolean) {
+    setIncluded(checked);
+    if (!checked) {
+      inFlight.current?.abort();
+      inFlight.current = null;
+      onInclude(null);
+      if (analysis.status === "pending") setAnalysis({ status: "idle" });
+      return;
+    }
+    if (analysis.status === "success" && analysis.result.insights.length) {
+      onInclude(analysis.result);
+      return;
+    }
+    void analyze();
   }
 
   const pending = analysis.status === "pending";
@@ -76,45 +97,45 @@ export function ArcherReportAnalysis({ report }: { report: ArcherReport }) {
   const modeLabel = { loading: "Checking mode…", unavailable: "Mode unavailable", mock: "Mock mode", live: "Live mode" };
 
   return (
-    <section aria-labelledby="report-analysis-title" className="rounded-xl border border-slate-200 bg-white p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="report-analysis-title" className="font-semibold">AI report analysis</h2>
-          <p className="mt-1 text-sm text-slate-600">{modeLabel[mode]} · {formatArcherMonth(report.period)}</p>
-          {mode === "live" && <p className="mt-1 text-sm text-slate-600">Analyzing sends the aggregate values in Tables 1–7 to the configured AI provider.</p>}
-        </div>
-        <Button type="button" variant="outline" onClick={() => void analyze()} disabled={pending || mode === "loading" || mode === "unavailable"}>
-          {pending ? "Analyzing report…" : "Analyze Tables 1–7"}
-        </Button>
-      </div>
+    <section aria-label="AI report analysis">
+      <label className="flex w-fit items-center gap-2 text-sm text-slate-700">
+        <input type="checkbox" checked={included} disabled={mode === "loading" || mode === "unavailable"}
+          aria-describedby="report-analysis-mode" onChange={(event) => changeIncluded(event.target.checked)} />
+        Include AI insights in preview and PDF
+      </label>
+      <p id="report-analysis-mode" className="mt-1 text-xs text-slate-600">
+        {modeLabel[mode]} · {formatArcherMonth(report.period)}
+        {mode === "live" && " · Analysis sends the aggregate values in Tables 1–7 to the configured AI provider."}
+      </p>
       <p aria-live="polite" aria-atomic="true" className="text-sm text-slate-600 [&:not(:empty)]:mt-3">
-        {pending && "Analyzing the selected month's report."}
-        {analysis.status === "success" && (analysis.result.insights.length
+        {pending && "Analyzing the selected month's report. Wait for observations before downloading with AI insights."}
+        {included && analysis.status === "success" && (analysis.result.insights.length
           ? "Observations ready for review."
           : "No observations available to show.")}
-        {skipped > 0 && (
+        {included && skipped > 0 && (
           <span className="mt-1 block text-amber-800">
             Skipped {skipped} {skipped === 1 ? "observation" : "observations"} that cited more than {insightLimits.acceptedEvidenceRows} evidence rows.
           </span>
         )}
       </p>
-      {analysis.status === "error" && <p role="alert" className="mt-3 text-sm text-red-700">{analysis.message}</p>}
-      {analysis.status === "success" && analysis.result.mode === "mock" && analysis.result.insights.length > 0 && (
-        <h3 className="mt-3 text-sm font-semibold text-slate-900">Example AI insights</h3>
-      )}
-      {analysis.status === "success" && analysis.result.insights.length > 0 && (
-        <ul className="mt-3 space-y-3">
-          {analysis.result.insights.map(({ observation, limitation, evidenceIds }, index) => (
-            <li key={index} className="space-y-2 rounded-md bg-slate-50 p-3 text-sm">
-              <p className="font-medium">{observation}</p>
-              <p className="text-slate-700"><strong>Limits and follow-up.</strong> {limitation}</p>
-              {evidenceIds.map((id) => {
-                const row = analysis.result.evidence.find((row) => row.id === id);
-                return row && <Evidence key={id} row={row} />;
-              })}
-            </li>
-          ))}
-        </ul>
+      {included && analysis.status === "error" && <p role="alert" className="mt-3 text-sm text-red-700">{analysis.message} Uncheck and check the box to retry.</p>}
+      {included && analysis.status === "success" && analysis.result.insights.length > 0 && (
+        <details className="mt-2 text-sm">
+          <summary className="w-fit cursor-pointer font-medium text-sky-800">Review AI observations and evidence</summary>
+          {analysis.result.mode === "mock" && <h3 className="mt-3 font-semibold text-slate-900">Example AI insights</h3>}
+          <ul className="mt-3 space-y-3">
+            {analysis.result.insights.map(({ observation, limitation, evidenceIds }, index) => (
+              <li key={index} className="space-y-2 rounded-md bg-slate-50 p-3 text-sm">
+                <p className="font-medium">{observation}</p>
+                <p className="text-slate-700"><strong>Limits and follow-up.</strong> {limitation}</p>
+                {evidenceIds.map((id) => {
+                  const row = analysis.result.evidence.find((row) => row.id === id);
+                  return row && <Evidence key={id} row={row} />;
+                })}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

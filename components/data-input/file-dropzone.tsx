@@ -1,17 +1,17 @@
 "use client";
 
-import React, { useState, useRef, DragEvent, ChangeEvent } from "react";
-import { UploadCloud, FileSpreadsheet, AlertCircle, Loader2 } from "lucide-react";
+import { useState, useRef, type DragEvent, type ChangeEvent } from "react";
+import { UploadCloud, AlertCircle, Loader2 } from "lucide-react";
 import { processArcherWithWorker } from "@/lib/worker-client";
 import type { ArcherWorkbook } from "@/lib/archer-workbook";
 import { Button } from "@/components/ui/button";
 
 interface FileDropzoneProps {
   onWorkerResult: (result: ArcherWorkbook, fileName: string) => void;
-  onImportStart?: () => void;
+  compact?: boolean;
 }
 
-export function FileDropzone(props: FileDropzoneProps) {
+export function FileDropzone({ onWorkerResult, compact = false }: FileDropzoneProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
@@ -41,14 +41,13 @@ export function FileDropzone(props: FileDropzoneProps) {
 
     try {
       importing.current = true;
-      props.onImportStart?.();
       setIsBusy(true);
       setErrorMessage(null);
       setProgress({ stage: "Reading workbook…", pct: 0 });
 
       const updateProgress = (stage: string, pct: number) => setProgress({ stage, pct });
       const workbook = await processArcherWithWorker(file, updateProgress);
-      props.onWorkerResult(workbook, file.name);
+      onWorkerResult(workbook, file.name);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not read the workbook.");
     } finally {
@@ -74,79 +73,42 @@ export function FileDropzone(props: FileDropzoneProps) {
     }
   };
 
-  const triggerFileInput = () => fileInputRef.current?.click();
-
   return (
-    <div className="w-full flex flex-col gap-3">
+    <div className={compact ? "min-w-0 space-y-2" : "w-full space-y-2"}>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx"
+        aria-label="Archer workbook"
+        onChange={handleFileInputChange}
+        hidden
+        disabled={isBusy}
+      />
       <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`relative flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-xl transition-all duration-200 text-center min-h-[180px] ${
-          isDragOver
-            ? "border-sky-500 bg-sky-50/70 scale-[0.99]"
-            : "border-slate-300 hover:border-sky-400 bg-slate-50/50 hover:bg-sky-50/30"
-        } ${isBusy ? "opacity-70 cursor-not-allowed" : ""}`}
+        aria-busy={isBusy}
+        className={`${compact ? "flex flex-wrap items-center gap-2 rounded-lg" : "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 sm:px-5"} ${
+          isDragOver ? "border-sky-500 bg-sky-50" : "border-slate-300"
+        }`}
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".xlsx"
-          aria-label="Archer workbook"
-          onChange={handleFileInputChange}
-          style={{ display: "none" }}
-          disabled={isBusy}
-        />
-
-        <div className="flex flex-col items-center gap-3 max-w-sm">
-          <div
-            className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm transition-transform duration-200 ${
-              isDragOver ? "bg-sky-500 text-white scale-110" : "bg-white text-sky-600 border border-slate-200"
-            }`}
-          >
-            {isBusy ? (
-              <Loader2 className="w-7 h-7 animate-spin text-sky-600" />
-            ) : isDragOver ? (
-              <FileSpreadsheet className="w-7 h-7" />
-            ) : (
-              <UploadCloud className="w-7 h-7" />
-            )}
-          </div>
-
-          <div>
-            <h3 className="font-semibold text-slate-800 text-base">
-              {isBusy ? progress?.stage : "Drop an Archer workbook here"}
-            </h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Supported format <span className="font-medium text-slate-700">.xlsx</span>
-            </p>
-          </div>
-
-          {/* Progress bar */}
-          {isBusy && progress && (
-            <div className="w-full mt-1">
-              <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
-                <div
-                  className="bg-sky-500 h-1.5 rounded-full transition-all duration-300"
-                  style={{ width: `${progress.pct}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1 text-center">{progress.pct}%</p>
-            </div>
-          )}
-
-          {!isBusy && (
-            <Button
-              type="button"
-              onClick={triggerFileInput}
-              variant="outline"
-              size="sm"
-              className="mt-1 bg-white hover:bg-slate-100 border-slate-300 text-slate-700 text-xs"
-            >
-              Choose workbook
+        {isBusy && progress ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-slate-700">
+            <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin text-sky-700" />
+            {progress.stage} {progress.pct}%
+          </p>
+        ) : (
+          <>
+            {!compact && <p className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <UploadCloud aria-hidden="true" className="size-5 shrink-0 text-sky-700" />
+              Drop an Archer workbook (.xlsx) here
+            </p>}
+            <Button type="button" onClick={() => fileInputRef.current?.click()} variant="outline">
+              {compact ? "Change workbook" : "Choose workbook"}
             </Button>
-          )}
-        </div>
+          </>
+        )}
       </div>
 
       {errorMessage && (

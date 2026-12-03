@@ -1,16 +1,107 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import ExcelJS from "exceljs";
 import { chromium } from "playwright";
 import { createArcherFixture } from "./archer-fixture.mjs";
 
 const url = process.env.ARCHER_TEST_URL ?? "http://127.0.0.1:3100";
 const endpoint = new URL("/api/analyze", url).toString();
 
+test("dashboard and exports remain usable when analysis fails and is retried", async (t) => {
+  const browser = await chromium.launch({ channel: process.env.ARCHER_BROWSER_CHANNEL });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  const failures = [
+    { status: 504, code: "timeout", message: "The AI provider did not respond in time. Try again." },
+    { status: 429, code: "rate_limit", message: "The AI provider returned a rate limit. Try again later." },
+    { status: 502, code: "invalid_response", message: "The analysis returned an invalid result. Try again." },
+  ];
+  const responses = [failures[0], null];
+  let posts = 0;
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { mode: "mock" } });
+    }
+    const failure = responses[posts++];
+    if (failure) {
+      return route.fulfill({ status: failure.status, json: { ok: false, mode: "mock", error: { code: failure.code, message: failure.message } } });
+    }
+    return route.fulfill({ json: { ok: true, mode: "mock", insights: [{ observation: "Sample observation", limitation: "Review the records", evidenceIds: ["T2-R1"] }], evidence: [{ id: "T2-R1", table: 2, headers: ["Metric", "Issues", "CRs"], values: ["Opening Backlog", 1, 0] }] } });
+  });
+  await page.goto(url);
+  const workbook = await createArcherFixture({ rows: [
+    ["PREV", "2026-03-01", "01_Issue_Open"],
+    ["OPEN", "2026-04-01", "01_Issue_Open"],
+    ["CLOSED", "2026-04-02", "07_Issue_Closed"],
+  ] });
+  await page.getByLabel("Archer workbook").setInputFiles({
+    name: "analysis-failure.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: workbook,
+  });
+  await page.getByLabel("Report month").selectOption("2026-04");
+  const dashboard = page.getByRole("region", { name: "Monthly operations dashboard" });
+  const analysis = page.getByRole("region", { name: "AI report analysis" });
+  await analysis.getByText(/Mock mode/).waitFor();
+
+  async function checkDashboardAndExports() {
+    const carry = dashboard.getByRole("group", { name: "Carry Forward", exact: true });
+    assert.equal(await carry.getByRole("button", { name: "Carry Forward, Issues: 2" }).isVisible(), true);
+    for (const format of ["PDF", "XLSX"]) {
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByRole("button", { name: `Download ${format}` }).click(),
+      ]);
+      const buffer = await readFile(await download.path());
+      if (format === "PDF") {
+        assert.equal(buffer.subarray(0, 5).toString(), "%PDF-");
+      } else {
+        const exported = new ExcelJS.Workbook();
+        await exported.xlsx.load(buffer);
+        assert.equal(exported.getWorksheet("Table 2").getCell("A2").value, "April 2026");
+        assert.equal(exported.getWorksheet("Table 2").getCell("B10").value, 2);
+      }
+    }
+  }
+
+  await checkDashboardAndExports();
+  for (const { message } of failures.slice(0, 1)) {
+    await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).check();
+    assert.match(await analysis.getByRole("alert").innerText(), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.equal(await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).isEnabled(), true);
+    await checkDashboardAndExports();
+    await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).uncheck();
+    await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).check();
+    await analysis.getByText("Observations ready for review.").waitFor();
+    assert.equal(await analysis.getByRole("alert").count(), 0);
+    await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).uncheck();
+  }
+  await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).check();
+  assert.equal(posts, 2);
+});
+
 test("analysis sends all seven tables of the selected workbook month without raw records", async (t) => {
   const browser = await chromium.launch({ channel: process.env.ARCHER_BROWSER_CHANNEL });
   t.after(() => browser.close());
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
+  const requests = [];
+  let releaseRequest;
+  const hold = new Promise((resolve) => { releaseRequest = resolve; });
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { mode: "mock" } });
+    requests.push(route.request());
+    if (requests.length === 1) await hold;
+    const report = route.request().postDataJSON().report;
+    const [period, issues, crs] = report.tables[0].rows[0];
+    return route.fulfill({ json: {
+      ok: true, mode: "mock",
+      insights: [{ observation: `${issues} new ${issues === 1 ? "issue" : "issues"} and ${crs} new change request${crs === 1 ? "" : "s"}`, limitation: "Review the records.", evidenceIds: ["T1-R1"] }],
+      evidence: [{ id: "T1-R1", table: 1, headers: ["Period", "Total Issues", "Total CRs"], values: [period, issues, crs] }],
+    } });
+  });
   await page.goto(url);
 
   const workbook = await createArcherFixture({
@@ -35,31 +126,21 @@ test("analysis sends all seven tables of the selected workbook month without raw
   await month.selectOption("2026-04");
   await analysis.getByText(/Mock mode.*April 2026/).waitFor();
 
-  let releaseRequest;
-  const hold = new Promise((resolve) => { releaseRequest = resolve; });
-  const requests = [];
-  await page.route(endpoint, async (route) => {
-    if (route.request().method() === "POST") {
-      requests.push(route.request());
-      await hold;
-    }
-    await route.continue();
-  });
-
   const nextResult = () => page.waitForResponse((res) => res.url() === endpoint && res.request().method() === "POST");
   const aprilResult = nextResult();
   try {
-    await analysis.getByRole("button", { name: "Analyze Tables 1–7" }).click();
-    const busy = analysis.getByRole("button", { name: "Analyzing report…" });
-    await busy.waitFor();
-    assert.equal(await busy.isDisabled(), true);
-    await busy.evaluate((button) => button.click());
+    const toggle = analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" });
+    await toggle.check();
+    await analysis.getByText("Analyzing the selected month's report.").waitFor();
+    assert.equal(await toggle.isEnabled(), true);
+    await toggle.check();
   } finally {
     releaseRequest();
   }
 
   const result = await (await aprilResult).json();
   await analysis.getByText("Observations ready for review.").waitFor();
+  await analysis.getByText("Review AI observations and evidence", { exact: true }).click();
   await analysis.getByRole("heading", { name: "Example AI insights" }).waitFor();
   assert.equal(requests.length, 1);
   const { mode, report } = requests[0].postDataJSON();
@@ -90,12 +171,56 @@ test("analysis sends all seven tables of the selected workbook month without raw
   await analysis.getByText(/Mock mode.*May 2026/).waitFor();
   assert.equal(await analysis.getByText("Observations ready for review.").count(), 0);
   const mayResult = nextResult();
-  await analysis.getByRole("button", { name: "Analyze Tables 1–7" }).click();
+  await analysis.getByRole("checkbox", { name: "Include AI insights in preview and PDF" }).check();
   const mayData = await (await mayResult).json();
   assert.equal(requests.length, 2);
   assert.equal(requests[1].postDataJSON().report.period, "2026-05");
   assert.deepEqual(requests[1].postDataJSON().report.tables[0].rows[0], ["May 2026", 1, 0]);
   assert.match(mayData.insights[0].observation, /1 new issue and 0 new change requests/);
+});
+
+test("live insight appears in the dashboard and the PDF toggle resets on month change", async (t) => {
+  const browser = await chromium.launch({ channel: process.env.ARCHER_BROWSER_CHANNEL });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  let posts = 0;
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { mode: "live" } });
+    posts++;
+    return route.fulfill({ json: {
+      ok: true, mode: "live", insights: [{ observation: "Live backlog observation.", limitation: "Review the records.", evidenceIds: ["T2-R1"] }],
+      evidence: [{ id: "T2-R1", table: 2, headers: ["Metric", "Issues", "CRs"], values: ["Opening Backlog", 1, 0] }],
+    } });
+  });
+  await page.goto(url);
+  await page.getByLabel("Archer workbook").setInputFiles({
+    name: "example.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: await createArcherFixture({ rows: [
+      ["PREV", "2026-03-01", "01_Issue_Open"],
+      ["APR", "2026-04-01", "01_Issue_Open"],
+      ["MAY", "2026-05-01", "01_Issue_Open"],
+    ] }),
+  });
+  const month = page.getByLabel("Report month");
+  await month.selectOption("2026-04");
+  const toggle = page.getByRole("checkbox", { name: "Include AI insights in preview and PDF" });
+  async function pdfFilename() {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF" }).click()]);
+    return download.suggestedFilename();
+  }
+  assert.match(await pdfFilename(), /without-ai\.pdf$/);
+  await toggle.check();
+  const dashboard = page.getByRole("region", { name: "Monthly operations dashboard" });
+  await dashboard.getByText("Live backlog observation.").waitFor();
+  assert.equal(await dashboard.getByText("AI insight", { exact: true }).isVisible(), true);
+  assert.match(await pdfFilename(), /with-ai\.pdf$/);
+  await toggle.uncheck();
+  assert.match(await pdfFilename(), /without-ai\.pdf$/);
+  await toggle.check();
+  assert.equal(posts, 1);
+  await month.selectOption("2026-05");
+  assert.equal(await toggle.isChecked(), false);
+  assert.match(await pdfFilename(), /without-ai\.pdf$/);
 });
 
 test("analysis rejects raw workbook data, incomplete reports and oversized submissions", async () => {

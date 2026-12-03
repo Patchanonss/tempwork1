@@ -30,6 +30,8 @@ test("Table 3 reports resolution SLA by severity for April using the whole-table
     buffer: await createArcherFixture({ rows, headers }),
   });
   await page.getByLabel("Report month").selectOption("2026-04", { timeout: 5000 });
+  await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
+  await page.getByRole("tab", { name: "SLA", exact: true }).click();
   await page.getByText("View SLA details (Table 3)", { exact: true }).click();
   const table = page.getByRole("table", { name: /Table 3.*SLA/i });
   await table.waitFor({ timeout: 5000 });
@@ -80,6 +82,8 @@ test("Case 2 shows within-severity and overall Beyond SLA denominators and opens
     buffer: await createArcherFixture({ headers, rows: caseRows }),
   });
   await page.getByLabel("Report month").selectOption("2037-03", { timeout: 5000 });
+  await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
+  await page.getByRole("tab", { name: "SLA", exact: true }).click();
   const sla = page.getByRole("region", { name: /Table 3.*March 2037/ });
   const sev2 = sla.getByRole("group", { name: "Sev 2 SLA" });
   assert.match(await sev2.innerText(), /50% of Sev 2/);

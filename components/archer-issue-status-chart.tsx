@@ -17,22 +17,22 @@ export function ArcherIssueStatusChart({ rows, emptyMessage, evidence, onSelect 
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
-        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-sm bg-sky-600" />Closed</span>
-        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-sm bg-orange-500" />Carry Forward</span>
+    <div className="space-y-3 rounded-lg border border-slate-200 px-3 py-2.5 sm:px-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 sm:text-sm">
+        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-sm bg-teal-600" />Closed</span>
+        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-sm bg-amber-500" />Carry Forward</span>
         <span className="text-xs">Bar length shows the number of Issues</span>
       </div>
-      <div className="max-h-[28rem] space-y-2 overflow-y-auto px-1 pb-1">
+      <div className="max-h-[28rem] space-y-3 overflow-y-auto pb-1">
         {populated.map(({ label, closed, carryForward }) => (
-          <div key={label} role="group" aria-label={`${label} status`} className="space-y-1 border-t border-slate-100 pt-2">
+          <div key={label} role="group" aria-label={`${label} status`} className="space-y-1.5 border-t border-slate-200 pt-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <h3 className="min-w-0 max-w-full text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">{label}</h3>
               <p className="text-sm tabular-nums text-slate-600">{closed.length + carryForward.length} opened</p>
             </div>
             <div aria-hidden="true" className="flex h-2.5 overflow-hidden rounded-full bg-slate-100">
-              <span className="bg-sky-600" style={{ width: `${closed.length / maxCount * 100}%` }} />
-              <span className="bg-orange-500" style={{ width: `${carryForward.length / maxCount * 100}%` }} />
+              <span className="bg-teal-600" style={{ width: `${closed.length / maxCount * 100}%` }} />
+              <span className="bg-amber-500" style={{ width: `${carryForward.length / maxCount * 100}%` }} />
             </div>
             <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-slate-700">
               <span>

@@ -26,22 +26,23 @@ export function ArcherSlaTable({ sla, period }: { sla: ArcherSlaReport; period: 
             <p className="mt-1 text-sm text-slate-600">Issues opened in the selected month</p>
           </div>
           {total && total.totalIssues > 0 && (
-            <p className="text-sm text-slate-600">
-              <strong className="font-semibold text-slate-950">{total.beyond.length} of {total.totalIssues}</strong> Issues with matched severity are Beyond SLA
+            <p className="flex flex-wrap items-baseline gap-x-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              <strong className="font-semibold tabular-nums">{total.beyond.length} of {total.totalIssues}</strong>
+              <span>Issues with matched severity are Beyond SLA</span>
             </p>
           )}
         </div>
         {total && (chartRows.length === 0 ? (
           <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-700">No Issues with a matched severity. SLA percentages are unavailable.</p>
         ) : (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+          <div className="space-y-3 rounded-lg border border-slate-200 px-3 py-2.5 sm:px-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 sm:text-sm">
               <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-sm bg-teal-600" />Within SLA</span>
               <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-sm bg-amber-500" />Beyond SLA</span>
               <span className="text-xs">Bar length shows the number of Issues</span>
             </div>
             {chartRows.map((row) => (
-              <div key={row.severity} role="group" aria-label={`${row.severity} SLA`} className="space-y-1 border-t border-slate-100 pt-2">
+              <div key={row.severity} role="group" aria-label={`${row.severity} SLA`} className="space-y-1.5 border-t border-slate-200 pt-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <h3 className="text-sm font-semibold text-slate-950">{row.severity}</h3>
                   <p className="flex flex-wrap items-baseline gap-x-3 text-sm text-slate-700">
@@ -59,9 +60,9 @@ export function ArcherSlaTable({ sla, period }: { sla: ArcherSlaReport; period: 
                   <span className="bg-teal-600" style={{ width: `${row.within.length / chartMax * 100}%` }} />
                   <span className="bg-amber-500" style={{ width: `${row.beyond.length / chartMax * 100}%` }} />
                 </div>
-                <p className="text-xs text-slate-600">
-                  {formatArcherPercent(row.beyond.length / row.totalIssues)} of {row.severity}
-                  {row.beyond.length > 0 && ` · ${row.beyond.length} of ${total.beyond.length} Beyond SLA overall`}
+                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-slate-600">
+                  <span>{formatArcherPercent(row.beyond.length / row.totalIssues)} of {row.severity}</span>
+                  {row.beyond.length > 0 && <span>{row.beyond.length} of {total.beyond.length} Beyond SLA overall</span>}
                 </p>
               </div>
             ))}
@@ -86,7 +87,7 @@ export function ArcherSlaTable({ sla, period }: { sla: ArcherSlaReport; period: 
       </div>
       {sla.rows && (
         <details className="border-t border-slate-200">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 sm:px-5">View SLA details (Table 3)</summary>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:px-5">View SLA details (Table 3)</summary>
           <div className="overflow-x-auto px-4 pb-2 sm:px-5">
             <table aria-label={title} className="w-full border-collapse text-sm">
               <thead className="bg-slate-100 text-slate-800">

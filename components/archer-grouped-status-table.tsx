@@ -22,7 +22,7 @@ export function ArcherGroupedStatusTable({ status, period, totalOpened }: {
 
   return (
     <section aria-label={title} className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div className="space-y-3 p-4 sm:p-5">
+      <div className="space-y-4 p-4 sm:p-5">
         <div>
           <h2 className="text-xl font-semibold text-slate-950">Status by {dimension}</h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -51,7 +51,7 @@ export function ArcherGroupedStatusTable({ status, period, totalOpened }: {
       </div>
       {status.rows && (
         <details className="border-t border-slate-200">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 sm:px-5">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:px-5">
             {status.field === "severity" ? "View severity details (Table 5)" : "View defect type details (Table 6)"}
           </summary>
           <div className="mx-4 overflow-x-auto sm:mx-5">

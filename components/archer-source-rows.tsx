@@ -57,7 +57,7 @@ export function ArcherSourceCount({
       aria-label={`${group}, ${label}: ${records.length}`}
       aria-pressed={selection?.records === records && selection.title === title}
       onClick={() => onSelect({ title, records })}
-      className="min-w-10 rounded px-2 py-1 font-semibold text-sky-800 underline decoration-sky-300 underline-offset-4 hover:bg-sky-50 aria-pressed:bg-sky-100"
+      className="min-w-10 rounded px-2 py-1 font-semibold tabular-nums text-sky-800 underline decoration-sky-300 underline-offset-4 hover:bg-sky-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 aria-pressed:bg-sky-100"
     >
       {records.length}
     </button>

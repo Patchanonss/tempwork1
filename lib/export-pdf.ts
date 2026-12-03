@@ -293,7 +293,7 @@ let cachedFontBase64: string | null = null;
  * Loads a Thai-compatible font (Sarabun-Regular.ttf).
  * Tries local static path first, then CDN fallback.
  */
-async function loadThaiFontBase64({ localOnly = false } = {}): Promise<string | null> {
+export async function loadThaiFontBase64({ localOnly = false } = {}): Promise<string | null> {
   if (cachedFontBase64) return cachedFontBase64;
 
   const fontUrls = [

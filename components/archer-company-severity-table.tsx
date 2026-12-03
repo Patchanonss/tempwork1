@@ -27,7 +27,7 @@ export function ArcherCompanySeverityTable({ report, period }: { report: ArcherC
         )}
       </div>
       {rows && (
-        <div role="region" aria-label="Company and severity counts" tabIndex={0} className="mx-4 mt-3 max-h-[32rem] overflow-auto rounded-md border border-slate-200 sm:mx-5">
+        <div role="region" aria-label="Company and severity counts" tabIndex={0} className="mx-4 mt-4 max-h-[32rem] overflow-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 sm:mx-5">
           <table aria-label={title} aria-describedby="table-7-note" className="w-full min-w-[37rem] table-fixed border-separate border-spacing-0 text-sm">
             <thead className="sticky top-0 z-10 bg-slate-100 text-slate-800">
               <tr>

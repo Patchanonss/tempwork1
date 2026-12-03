@@ -20,7 +20,7 @@ export function ArcherCompanyTable({ companies, period }: { companies: ArcherCom
 
   return (
     <section aria-label={title} className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div className="space-y-3 p-4 sm:p-5">
+      <div className="space-y-4 p-4 sm:p-5">
         <div>
           <h2 className="text-xl font-semibold text-slate-950">Issues by Company</h2>
           <p className="mt-1 text-sm text-slate-600">Issues opened in the selected month, ordered by Carry Forward</p>
@@ -33,7 +33,7 @@ export function ArcherCompanyTable({ companies, period }: { companies: ArcherCom
       </div>
       {companies.rows && (
         <details className="border-t border-slate-200">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 sm:px-5">View company details (Table 4)</summary>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:px-5">View company details (Table 4)</summary>
           <div className="mx-4 max-h-[32rem] overflow-auto sm:mx-5">
             <table aria-label={title} aria-describedby="table-4-note" className="w-full border-collapse text-sm">
               <thead className="sticky top-0 bg-slate-100 text-slate-800">
