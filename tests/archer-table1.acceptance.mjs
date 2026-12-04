@@ -33,10 +33,10 @@ test("Table 1 counts Issues and CRs opened in the selected month and agrees with
   ]) {
     await month.selectOption(period, { timeout: 5000 });
     if (period === "2026-04") {
-      await page.getByText("View reporting period (Table 1)", { exact: true }).click();
-      await page.getByText("View workload details (Table 2)", { exact: true }).click();
+      await page.getByText("View reporting period", { exact: true }).click();
+      await page.getByText("View workload details", { exact: true }).click();
     }
-    const table = page.getByRole("table", { name: /Table 1.*Issues by Period/i });
+    const table = page.getByRole("table", { name: /Reporting period/i });
     await table.waitFor({ timeout: 5000 });
     const headings = await table.getByRole("columnheader").allTextContents();
     assert.equal(headings.length, 3);
@@ -51,7 +51,7 @@ test("Table 1 counts Issues and CRs opened in the selected month and agrees with
       assert.deepEqual((await row.getByRole("cell").allTextContents()).map((value) => value.trim()), expected);
     }
 
-    const workload = page.getByRole("table", { name: /Table 2/ });
+    const workload = page.getByRole("table", { name: /Monthly workload/ });
     const opened = workload.getByRole("row", { name: /^New Opened/ });
     assert.deepEqual((await opened.getByRole("cell").allTextContents()).map((value) => value.trim()), expected);
   }

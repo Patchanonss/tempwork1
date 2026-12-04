@@ -34,8 +34,8 @@ test("Table 6 groups April Issues by Defect Type and uses all April Issues for p
   await page.getByLabel("Report month").selectOption("2026-04", { timeout: 5000 });
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Defect Type", exact: true }).click();
-  await page.getByText("View defect type details (Table 6)", { exact: true }).click();
-  const table = page.getByRole("table", { name: /Table 6.*Defect Type/i });
+  await page.getByText("View defect type details", { exact: true }).click();
+  const table = page.getByRole("table", { name: /Issue status by defect type/i });
   await table.waitFor({ timeout: 5000 });
 
   const labels = await table.getByRole("rowheader").allTextContents();
@@ -62,6 +62,6 @@ test("Table 6 groups April Issues by Defect Type and uses all April Issues for p
     assert.deepEqual(values.map((value) => Number(value.replace(/%$/, ""))), metrics, type);
   }
 
-  const section = page.getByRole("region", { name: /Table 6.*Defect Type/i });
+  const section = page.getByRole("region", { name: /Issue status by defect type/i });
   await section.getByText(/\b3 issues\b.*\bdefect type\b/i).waitFor({ timeout: 5000 });
 });

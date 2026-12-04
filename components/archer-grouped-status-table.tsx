@@ -3,7 +3,9 @@ import { ArcherIssueStatusCells } from "@/components/archer-issue-status-cells";
 import { ArcherIssueStatusChart } from "@/components/archer-issue-status-chart";
 import { ArcherSourceRows } from "@/components/archer-source-rows";
 import {
+  archerReportSectionNames,
   formatArcherMonth,
+  formatArcherReportText,
   type ArcherGroupedStatusReport,
   type ArcherSourceEvidence,
 } from "@/lib/archer-report";
@@ -15,7 +17,7 @@ export function ArcherGroupedStatusTable({ status, period, totalOpened }: {
 }) {
   const notesId = useId();
   const [evidence, setEvidence] = useState<ArcherSourceEvidence | null>(null);
-  const title = `${status.title} — ${formatArcherMonth(period)}`;
+  const title = `${archerReportSectionNames[status.field === "severity" ? 5 : 6]} — ${formatArcherMonth(period)}`;
   const dimension = status.headers[0];
   const overviewNotes = status.rows ? status.notes.filter(({ evidence }) => evidence) : status.notes;
   const grouped = status.rows?.at(-1);
@@ -34,7 +36,7 @@ export function ArcherGroupedStatusTable({ status, period, totalOpened }: {
         )}
         {overviewNotes.map(({ text, evidence: source }) => (
           <div key={text} className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">
-            <p>{text}</p>
+            <p>{formatArcherReportText(text)}</p>
             {source && (
               <button
                 type="button"
@@ -52,7 +54,7 @@ export function ArcherGroupedStatusTable({ status, period, totalOpened }: {
       {status.rows && (
         <details className="border-t border-slate-200">
           <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:px-5">
-            {status.field === "severity" ? "View severity details (Table 5)" : "View defect type details (Table 6)"}
+            {status.field === "severity" ? "View severity details" : "View defect type details"}
           </summary>
           <div className="mx-4 overflow-x-auto sm:mx-5">
             <table aria-label={title} aria-describedby={notesId} className="w-full border-collapse text-sm">
@@ -76,7 +78,7 @@ export function ArcherGroupedStatusTable({ status, period, totalOpened }: {
             </table>
           </div>
           <div id={notesId} className="space-y-2 px-4 pt-2 pb-4 text-sm text-slate-600 sm:px-5">
-            {status.notes.filter(({ evidence }) => !evidence).map(({ text }) => <p key={text}>{text}</p>)}
+            {status.notes.filter(({ evidence }) => !evidence).map(({ text }) => <p key={text}>{formatArcherReportText(text)}</p>)}
           </div>
         </details>
       )}

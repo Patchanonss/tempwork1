@@ -101,9 +101,10 @@ test("analysis route sends only aggregate evidence and handles provider failures
 
     const placed = await placeInsights();
     assert.equal(placed[0].observation, otherInsights[0].observation);
+    assert.match(placed[0].workloadSummary, /^Total Workload: /);
     assert.equal(placed[1].observation, otherInsights[1].observation);
     assert.deepEqual(placed[2], {
-      title: "Table 6 summary",
+      title: "Defect type summary",
       observation: "10 of 15 new Issues with a classified defect type were carried forward (66.67%).",
     });
 
@@ -117,7 +118,7 @@ test("analysis route sends only aggregate evidence and handles provider failures
     providerInsights.push({
       observation: dedicatedObservation, evidenceIds: [defectEvidenceId], limitation: "Review the classified cases.",
     });
-    assert.equal((await placeInsights())[2].observation, dedicatedObservation);
+    assert.equal((await placeInsights())[2].observation, "Issue status by defect type shows 5 closed or rejected classified Issues.");
 
     const unclassified = calculateArcherReport(records.map((record) => ({ ...record, defectType: "" })), "2036-12");
     assert.equal(placeDashboardInsights(unclassified, { ok: true, mode: "live", insights: [], evidence: [] })[2], undefined);
@@ -225,5 +226,23 @@ test("analysis route sends only aggregate evidence and handles provider failures
       assert.equal((await result.json()).error.code, code);
       assert.equal(provider.mock.callCount(), 1);
     });
+  }
+});
+
+test("mock observations use dashboard prose and retain evidence IDs", async (t) => {
+  const previousMode = process.env.ARCHER_INSIGHTS_MODE;
+  process.env.ARCHER_INSIGHTS_MODE = "mock";
+  t.after(() => {
+    if (previousMode === undefined) delete process.env.ARCHER_INSIGHTS_MODE;
+    else process.env.ARCHER_INSIGHTS_MODE = previousMode;
+  });
+  const response = await post(JSON.stringify({ mode: "mock", report }));
+  assert.equal(response.status, 200);
+  const { mode, insights, evidence } = await response.json();
+  assert.equal(mode, "mock");
+  assert.match(insights[0].observation, /1 new issue was opened and 1 new change request was recorded/);
+  for (const { observation, evidenceIds } of insights) {
+    assert.doesNotMatch(observation, /\btable\b/i);
+    assert.ok(evidenceIds.every((id) => evidence.some((row) => row.id === id)));
   }
 });

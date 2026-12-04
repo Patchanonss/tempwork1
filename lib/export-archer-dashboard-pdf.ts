@@ -98,13 +98,13 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
     text(content.title, margin + inset, y + (page === 1 ? 13 : 17), {
       color: "#823b23", bold: true, size: page === 1 ? 9 : 11,
     });
-    if (content.table2Summary) {
-      text(content.table2Summary, margin + inset, y + 22, { bold: true, size: 9, maxWidth: available });
+    if (content.workloadSummary) {
+      text(content.workloadSummary, margin + inset, y + 22, { bold: true, size: 9, maxWidth: available });
     }
     if (content.observation) {
       // Helvetica's WinAnsi encoding does not support these Unicode hyphens.
       const observation = content.observation.replace(/[\u2010\u2011]/g, "-");
-      const observationY = content.table2Summary ? 33 : page === 1 ? 22 : 29;
+      const observationY = content.workloadSummary ? 33 : page === 1 ? 22 : 29;
       const maxLines = 4;
       let size = page === 1 ? 10 : 12;
       setTextFont(observation, size);
@@ -279,7 +279,7 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
       });
     });
     if (visible.length < data.heatmap.length) text(
-      `Top ${visible.length} companies by new Issues. See Table 7 for all.`,
+      `Top ${visible.length} companies by new Issues. See Company details in the dashboard for all.`,
       x + 11, y + bounds.h - 9, { size: 8, color: quiet },
     );
   }
@@ -347,11 +347,11 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
   const second = { ...first, x: margin + half + gap };
   const third = { ...first, y: first.y + first.h + gap };
   const fourth = { ...third, x: second.x };
-  panel(first, "SLA by severity", "Beyond SLA out of new Issues with matched severity");
+  panel(first, "SLA by severity", "New Issues beyond SLA, by severity");
   columnChart({ ...first, y: first.y + 59, h: 93 }, data.slaRows.map(({ label }) => label), [{
     color: orange,
     values: data.slaRows.map(({ count }) => count),
-    annotations: data.slaRows.map(({ count, total }) => total ? `${count} / ${total}` : "N/A"),
+    annotations: data.slaRows.map(({ count, total }) => total ? String(count) : "N/A"),
   }]);
   panel(second, "Issues by company", "Count of new Issues opened in the selected month");
   columnChart({ ...second, y: second.y + 59, h: 93 }, companies.map(({ label }) => label), [{
@@ -359,7 +359,7 @@ export async function exportArcherDashboardPdf(data: ArcherDashboardData): Promi
     values: companies.map(({ count }) => count),
   }]);
   if (companies.length < data.companies.length) text(
-    `Showing top ${companies.length} of ${data.companies.length} companies. See Table 4 for all.`,
+    `Showing top ${companies.length} of ${data.companies.length} companies. See Company details in the dashboard for all.`,
     second.x + 11, second.y + second.h - 7, { color: quiet, size: 8 },
   );
   panel(third, "Status by severity", "New Issues, by severity and status");

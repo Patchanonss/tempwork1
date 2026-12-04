@@ -7,7 +7,7 @@ export function analyzeMock(evidence: ReadonlyMap<string, TableEvidence>) {
   if (opened) {
     const [period, issues, crs] = opened.values;
     insights.push({
-      observation: `In ${period}, Table 1 shows ${issues} new ${issues === 1 ? "issue" : "issues"} and ${crs} new change ${crs === 1 ? "request" : "requests"}.`,
+      observation: `In ${period}, ${issues} new ${issues === 1 ? "issue was" : "issues were"} opened and ${crs} new change ${crs === 1 ? "request was" : "requests were"} recorded.`,
       evidenceIds: [opened.id],
       limitation: "The counts cover the selected month. Use comparable reports from other months to assess a trend.",
     });
@@ -18,8 +18,8 @@ export function analyzeMock(evidence: ReadonlyMap<string, TableEvidence>) {
     const [, issues, crs] = closing.values;
     insights.push({
       observation: typeof issues === "number" && typeof crs === "number"
-        ? `Table 2 shows a Closing Backlog of ${issues} for Issues and ${crs} for Change Requests.`
-        : "Table 2 marks Closing Backlog as unverified.",
+        ? `The Closing Backlog was ${issues} Issues and ${crs} Change Requests.`
+        : "The Closing Backlog is unverified.",
       evidenceIds: [closing.id],
       limitation: "Review the prior-month coverage and the source records before interpreting the backlog.",
     });
@@ -29,7 +29,7 @@ export function analyzeMock(evidence: ReadonlyMap<string, TableEvidence>) {
   if (sla) {
     const [, , total, within, beyond] = sla.values;
     insights.push({
-      observation: `Table 3 shows ${within} Issues within SLA and ${beyond} beyond SLA across ${total} Issues with matched severity.`,
+      observation: `Of the ${total} new Issues with matched severity, ${within} were within SLA and ${beyond} were beyond SLA.`,
       evidenceIds: [sla.id],
       limitation: "Review the SLA notes for missing or unrecognized resolutions included in Beyond SLA.",
     });

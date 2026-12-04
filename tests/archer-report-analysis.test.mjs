@@ -88,7 +88,7 @@ test("analysis sends all seven tables of the selected workbook month without raw
     const [period, issues, crs] = report.tables[0].rows[0];
     return route.fulfill({ json: {
       ok: true, mode: "mock",
-      insights: [{ observation: `${issues} new ${issues === 1 ? "issue" : "issues"} and ${crs} new change request${crs === 1 ? "" : "s"}`, limitation: "Review the records.", evidenceIds: ["T1-R1"] }],
+      insights: [{ observation: `Table 1 shows ${issues} new ${issues === 1 ? "issue" : "issues"} and ${crs} new change request${crs === 1 ? "" : "s"}`, limitation: "Review the records.", evidenceIds: ["T1-R1"] }],
       evidence: [{ id: "T1-R1", table: 1, headers: ["Period", "Total Issues", "Total CRs"], values: [period, issues, crs] }],
     } });
   });
@@ -153,8 +153,9 @@ test("analysis sends all seven tables of the selected workbook month without raw
 
   assert.equal(result.ok, true);
   assert.match(result.insights[0].observation, /2 new issues and 1 new change request/);
-  const evidence = analysis.locator("details").filter({ hasText: "Table 1 · April 2026" });
-  await evidence.getByText("Table 1 · April 2026", { exact: true }).click();
+  await analysis.getByText("Reporting period shows 2 new issues and 1 new change request", { exact: true }).waitFor();
+  const evidence = analysis.locator("details").filter({ hasText: "Reporting period · April 2026" });
+  await evidence.getByText("Reporting period · April 2026", { exact: true }).click();
   await evidence.getByText("Total Issues", { exact: true }).waitFor();
 
   await month.selectOption("2026-05");
@@ -237,7 +238,7 @@ test("dashboard includes Table 2 workload and carry forward when AI overlooks CR
           `MAR-C${index + 1}`, "2037-03-01", index < 3 ? "18_CR_Closed" : "10_CR_Open",
         ]),
       ],
-      summary: "Table 2 | Total Workload: 0 Issues / 9 CRs | Carry Forward: 0 Issues / 6 CRs",
+      summary: "Total Workload: 0 Issues / 9 CRs | Carry Forward: 0 Issues / 6 CRs",
     },
     {
       name: "mixed.xlsx",
@@ -250,12 +251,12 @@ test("dashboard includes Table 2 workload and carry forward when AI overlooks CR
           `MAR-C${index + 1}`, "2037-03-01", index < 2 ? "18_CR_Closed" : "10_CR_Open",
         ]),
       ],
-      summary: "Table 2 | Total Workload: 12 Issues / 8 CRs | Carry Forward: 3 Issues / 6 CRs",
+      summary: "Total Workload: 12 Issues / 8 CRs | Carry Forward: 3 Issues / 6 CRs",
     },
     {
       name: "missing-prior.xlsx",
       rows: [["MAR-C1", "2037-03-01", "10_CR_Open"]],
-      summary: "Table 2 | Total Workload: Unverified | Carry Forward: Unverified",
+      summary: "Total Workload: Unverified | Carry Forward: Unverified",
     },
   ];
 

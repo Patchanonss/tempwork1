@@ -3,8 +3,9 @@ import { ArcherSourceCount, ArcherSourceRows } from "@/components/archer-source-
 import {
   archerCompanyName,
   archerCompanySeverityHeaders,
-  archerCompanySeverityTitle,
+  archerReportSectionNames,
   formatArcherMonth,
+  formatArcherReportText,
   type ArcherCompanySeverityReport,
   type ArcherSourceEvidence,
 } from "@/lib/archer-report";
@@ -12,7 +13,7 @@ import {
 export function ArcherCompanySeverityTable({ report, period }: { report: ArcherCompanySeverityReport; period: string }) {
   const [evidence, setEvidence] = useState<ArcherSourceEvidence | null>(null);
   const { rows, note } = report;
-  const title = `${archerCompanySeverityTitle} — ${formatArcherMonth(period)}`;
+  const title = `${archerReportSectionNames[7]} — ${formatArcherMonth(period)}`;
   const largestCell = rows?.slice(0, -1).reduce(
     (largest, row) => Math.max(largest, ...row.bySeverity.map((records) => records.length)),
     1,
@@ -63,7 +64,7 @@ export function ArcherCompanySeverityTable({ report, period }: { report: ArcherC
         </div>
       )}
       <div className={`m-4 space-y-2 text-sm sm:m-5 ${rows ? "text-slate-600" : "rounded-md bg-amber-50 p-3 text-amber-950"}`}>
-        <p id="table-7-note">{note.text}</p>
+        <p id="table-7-note">{formatArcherReportText(note.text)}</p>
         {note.evidence && (
           <button
             type="button"

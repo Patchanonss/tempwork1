@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { insightLimits, type AnalysisResponse, type InsightMode, type TableEvidence } from "@/lib/archer-insights/contract";
 import type { ReportAnalysisResult } from "@/lib/archer-dashboard";
 import { buildAnalysisReport } from "@/lib/archer-insights/report-tables";
-import { formatArcherMonth, type ArcherReport } from "@/lib/archer-report";
+import { archerReportSectionNames, formatArcherMonth, formatArcherReportText, type ArcherReport } from "@/lib/archer-report";
 
 type Analysis =
   | { status: "idle" | "pending" }
@@ -105,7 +105,7 @@ export function ArcherReportAnalysis({ report, onInclude }: {
       </label>
       <p id="report-analysis-mode" className="mt-1 text-xs text-slate-600">
         {modeLabel[mode]} · {formatArcherMonth(report.period)}
-        {mode === "live" && " · Analysis sends the aggregate values in Tables 1–7 to the configured AI provider."}
+        {mode === "live" && " · Analysis sends monthly report totals and group breakdowns to the configured AI provider."}
       </p>
       <p aria-live="polite" aria-atomic="true" className="text-sm text-slate-600 [&:not(:empty)]:mt-3">
         {pending && "Analyzing the selected month's report. Wait for observations before downloading with AI insights."}
@@ -126,8 +126,8 @@ export function ArcherReportAnalysis({ report, onInclude }: {
           <ul className="mt-3 space-y-3">
             {analysis.result.insights.map(({ observation, limitation, evidenceIds }, index) => (
               <li key={index} className="space-y-2 rounded-md bg-slate-50 p-3 text-sm">
-                <p className="font-medium">{observation}</p>
-                <p className="text-slate-700"><strong>Limits and follow-up.</strong> {limitation}</p>
+                <p className="font-medium">{formatArcherReportText(observation)}</p>
+                <p className="text-slate-700"><strong>Limits and follow-up.</strong> {formatArcherReportText(limitation)}</p>
                 {evidenceIds.map((id) => {
                   const row = analysis.result.evidence.find((row) => row.id === id);
                   return row && <Evidence key={id} row={row} />;
@@ -142,9 +142,10 @@ export function ArcherReportAnalysis({ report, onInclude }: {
 }
 
 function Evidence({ row }: { row: TableEvidence }) {
+  const section = archerReportSectionNames[row.table as keyof typeof archerReportSectionNames] ?? "Report evidence";
   return (
     <details className="rounded border border-slate-200 bg-white px-3 py-2">
-      <summary className="cursor-pointer font-medium text-sky-800">Table {row.table} · {row.values[0]}</summary>
+      <summary className="cursor-pointer font-medium text-sky-800">{section} · {row.values[0]}</summary>
       <dl className="mt-2 grid gap-1.5 sm:grid-cols-[max-content_1fr]">
         {row.headers.map((label, index) => (
           <div key={label} className="sm:contents">

@@ -39,7 +39,7 @@ function Sheet({ title, period, insight, expandedInsight, children }: {
     {children}
     {insight && <aside className="rounded-lg border-l-4 border-[#bf5e33] bg-[#ffeddf] px-4 py-3 text-[#492719] in-[[data-expanded-insight]]:px-5 in-[[data-expanded-insight]]:py-5">
       <h3 className="font-bold text-[#823b23]">{insight.title}</h3>
-      {insight.table2Summary && <p className="mt-1 text-sm font-semibold">{insight.table2Summary}</p>}
+      {insight.workloadSummary && <p className="mt-1 text-sm font-semibold">{insight.workloadSummary}</p>}
       {insight.observation && <p className="mt-1 max-w-[90ch] font-semibold [overflow-wrap:anywhere] in-[[data-expanded-insight]]:text-lg">{insight.observation}</p>}
     </aside>}
   </section>;
@@ -260,10 +260,10 @@ export function ArcherDashboard({ data, metricDetails, evidence }: {
     </Sheet>
     <Sheet expandedInsight title="SLA, company & severity" period={data.period} insight={data.insights?.[1]}>
       <div className={grid}>
-        <Panel size={half} title="SLA by severity" subtitle="Beyond SLA out of new Issues with matched severity">
+        <Panel size={half} title="SLA by severity" subtitle="New Issues beyond SLA, by severity">
           <Chart labels={data.slaRows.map((row) => row.label)}
             series={[{ label: "Beyond SLA", color: orange, values: data.slaRows.map((row) => row.count) }]}
-            captions={data.slaRows.map((row) => row.total ? `${row.count} / ${row.total}` : "—")} />
+            captions={data.slaRows.map(({ count, total }) => total ? String(count) : "—")} />
         </Panel>
         <Panel size={half} title="Issues by company" subtitle={companies.length > 7 ? "Top 7 by new Issues. See company details below for all entities." : "New Issues opened in the selected month"}>
           <Chart labels={plottedCompanies.map((row) => row.label)}

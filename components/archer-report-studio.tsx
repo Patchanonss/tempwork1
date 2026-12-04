@@ -12,6 +12,7 @@ import { ArcherSlaTable } from "@/components/archer-sla-table";
 import { FileDropzone } from "@/components/data-input/file-dropzone";
 import { Button } from "@/components/ui/button";
 import {
+  archerReportSectionNames,
   archerTableGroups,
   archerUnverified,
   calculateArcherReport,
@@ -227,9 +228,9 @@ export function ArcherReportStudio() {
             </div>
             <ReportPanel viewId={viewId} name="Overview" active={view}>
               <details className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-slate-800">View workload details (Table 2)</summary>
+                <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-slate-800">View workload details</summary>
                 <h2 id="table-2-title" className="px-5 pt-5 text-xl font-semibold text-slate-950">
-                  Table 2 — {formatArcherMonth(report.period)}
+                  {archerReportSectionNames[2]} — {formatArcherMonth(report.period)}
                 </h2>
                 <div className="overflow-x-auto p-5">
                   <table aria-labelledby="table-2-title" className="w-full border-collapse text-sm">
@@ -272,7 +273,7 @@ export function ArcherReportStudio() {
                 )}
               </details>
               <details className="rounded-xl border border-slate-200 bg-white">
-                <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-slate-800">View reporting period (Table 1)</summary>
+                <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-slate-800">View reporting period</summary>
                 <ArcherPeriodTable key={`period-${report.period}`} report={report} />
               </details>
             </ReportPanel>

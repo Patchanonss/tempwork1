@@ -114,6 +114,21 @@ export interface ArcherGroupedStatusReport extends ArcherStatusGrouping {
   notes: ArcherReportNote[];
 }
 
+export const archerReportSectionNames = {
+  1: "Reporting period",
+  2: "Monthly workload",
+  3: "SLA by severity",
+  4: "Issues by company",
+  5: "Issue status by severity",
+  6: "Issue status by defect type",
+  7: "Issues by company and severity",
+} as const;
+
+export function formatArcherReportText(text: string) {
+  return text.replace(/\bTable\s+([1-7])\b/gi, (_, number: string) =>
+    archerReportSectionNames[Number(number) as keyof typeof archerReportSectionNames]);
+}
+
 export const archerReportTitle = "Archer Report - Table 2";
 export const archerTableGroups = [
   { key: "issues", label: "Issues" },

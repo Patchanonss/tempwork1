@@ -32,7 +32,7 @@ test("Table 7 reports April Issues by Company and Severity including Sev 1 and w
   await page.getByLabel("Report month").selectOption("2026-04", { timeout: 5000 });
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Company", exact: true }).click();
-  const table = page.getByRole("table", { name: /Table 7.*Company.*Severity/i });
+  const table = page.getByRole("table", { name: /Issues by company and severity/i });
   await table.waitFor({ timeout: 5000 });
 
   assert.deepEqual(await table.getByRole("columnheader").allTextContents(),
@@ -54,6 +54,6 @@ test("Table 7 reports April Issues by Company and Severity including Sev 1 and w
     assert.deepEqual((await row.getByRole("cell").allTextContents()).map((value) => value.trim()), metrics.map(String), company);
   }
 
-  const section = page.getByRole("region", { name: /Table 7.*Company.*Severity/i });
+  const section = page.getByRole("region", { name: /Issues by company and severity/i });
   await section.getByText(/\b2 issues\b.*\bunmatched severity\b/i).waitFor({ timeout: 5000 });
 });

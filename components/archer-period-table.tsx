@@ -3,7 +3,7 @@ import { ArcherSourceCount, ArcherSourceRows } from "@/components/archer-source-
 import {
   archerPeriodHeaders,
   archerPeriodRows,
-  archerPeriodTitle,
+  archerReportSectionNames,
   archerTableGroups,
   type ArcherReport,
   type ArcherSourceEvidence,
@@ -14,7 +14,7 @@ export function ArcherPeriodTable({ report }: { report: ArcherReport }) {
 
   return (
     <section aria-labelledby="table-1-title" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <h2 id="table-1-title" className="px-5 pt-5 text-xl font-semibold text-slate-950">{archerPeriodTitle}</h2>
+      <h2 id="table-1-title" className="px-5 pt-5 text-xl font-semibold text-slate-950">{archerReportSectionNames[1]}</h2>
       <div className="overflow-x-auto p-5">
         <table aria-labelledby="table-1-title" className="w-full border-collapse text-sm">
           <thead className="bg-slate-100 text-slate-800">

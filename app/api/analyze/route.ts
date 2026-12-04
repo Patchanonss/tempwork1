@@ -8,8 +8,8 @@ import { isAnalysisReport, maxAnalysisBytes, prepareAnalysis } from "@/lib/arche
 export const maxDuration = 30;
 
 const errors = {
-  invalid_request: { status: 400, message: "Analysis requires the aggregate values of Tables 1–7 for one report month." },
-  report_too_large: { status: 413, message: "This month's Tables 1–7 exceed the size limit for AI analysis." },
+  invalid_request: { status: 400, message: "Analysis requires the complete report totals and breakdowns for one month." },
+  report_too_large: { status: 413, message: "This month's report exceeds the size limit for AI analysis." },
   mode_changed: { status: 409, message: "Analysis mode has changed. Check the current mode before trying again." },
   missing_config: { status: 503, message: "Live mode requires a valid AI preset and provider settings on the server." },
   timeout: { status: 504, message: "The AI provider did not respond in time. Try again." },

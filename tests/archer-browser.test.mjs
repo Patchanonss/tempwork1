@@ -94,7 +94,7 @@ test("Case 8 shows Workload & Backlog first with carry forward split between Iss
   const workload = page.getByRole("region", { name: "Monthly operations dashboard" });
   await workload.waitFor();
   const reportHeadings = page.getByRole("heading", {
-    name: /^(Monthly operations dashboard|AI report analysis|Table [1-7]\b)/,
+    name: /^(Monthly operations dashboard|AI report analysis|Reporting period|Monthly workload|SLA by severity|Issues by company|Issue status by severity|Issue status by defect type)/,
   });
   assert.equal((await reportHeadings.allTextContents())[0], "Monthly operations dashboard");
   assert.equal(await workload.getByText("March 2037", { exact: true }).isVisible(), true);
@@ -130,8 +130,8 @@ test("Case 9 shows unverified backlog and charts only known newly opened counts"
   assert.equal(await carry.getByText("Unverified", { exact: true }).isVisible(), true);
   assert.equal(await carry.getByRole("button").count(), 0);
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View workload details (Table 2)", { exact: true }).click();
-  const table = page.getByRole("table", { name: "Table 2 — March 2037" });
+  await page.getByText("View workload details", { exact: true }).click();
+  const table = page.getByRole("table", { name: "Monthly workload — March 2037" });
   assert.deepEqual(await table.getByRole("row", { name: /^Total Workload/ }).getByRole("cell").allTextContents(), ["Unverified", "Unverified"]);
   assert.deepEqual(await table.getByRole("row", { name: /^Closed \/ Rejected/ }).getByRole("cell").allTextContents(), ["8", "1"]);
 });
@@ -155,8 +155,8 @@ test("Case 11 shows verified zero Issues next to the CR backlog", async (t) => {
     assert.equal(await card.getByRole("button", { name: `${metric}, CRs: ${crs}` }).isVisible(), true);
   }
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View workload details (Table 2)", { exact: true }).click();
-  const table = page.getByRole("table", { name: "Table 2 — March 2037" });
+  await page.getByText("View workload details", { exact: true }).click();
+  const table = page.getByRole("table", { name: "Monthly workload — March 2037" });
   assert.deepEqual(await table.getByRole("row", { name: /^Total Workload/ }).getByRole("cell").allTextContents(), ["0", "9"]);
 });
 
@@ -171,8 +171,8 @@ test("Case 3 displays total workload and retains matching closing backlog detail
   const carry = workload.getByRole("group", { name: "Carry Forward", exact: true });
   assert.equal(await carry.getByRole("button", { name: "Carry Forward, Issues: 19" }).isVisible(), true);
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View workload details (Table 2)", { exact: true }).click();
-  const table = page.getByRole("table", { name: "Table 2 — March 2037" });
+  await page.getByText("View workload details", { exact: true }).click();
+  const table = page.getByRole("table", { name: "Monthly workload — March 2037" });
   assert.deepEqual(await table.getByRole("row", { name: /^Closing Backlog/ }).getByRole("cell").allTextContents(), ["19", "0"]);
 });
 
@@ -182,14 +182,14 @@ test("Table 1 reviews monthly Issues and CRs", async (t) => {
   const month = page.getByLabel("Report month");
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View workload details (Table 2)", { exact: true }).click();
+  await page.getByText("View workload details", { exact: true }).click();
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View reporting period (Table 1)", { exact: true }).click();
-  const period = page.getByRole("region", { name: /Table 1.*Issues by Period/ });
-  const table = period.getByRole("table", { name: /Table 1.*Issues by Period/ });
+  await page.getByText("View reporting period", { exact: true }).click();
+  const period = page.getByRole("region", { name: /Reporting period/ });
+  const table = period.getByRole("table", { name: /Reporting period/ });
   await table.waitFor();
-  assert.deepEqual(await page.getByRole("heading", { name: /^Table [12]\b/ }).allTextContents(), [
-    "Table 2 — April 2026", "Table 1 - Number of Issues by Period",
+  assert.deepEqual(await page.getByRole("heading", { name: /^(Monthly workload|Reporting period)/ }).allTextContents(), [
+    "Monthly workload — April 2026", "Reporting period",
   ]);
 
   const monthlyIssues = table.getByRole("button", { name: "April 2026, Issues: 4" });
@@ -225,8 +225,8 @@ test("the browser imports an Archer workbook and reviews the selected month's co
   const month = page.getByLabel("Report month");
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View workload details (Table 2)", { exact: true }).click();
-  const table = page.getByRole("table", { name: "Table 2 — April 2026" });
+  await page.getByText("View workload details", { exact: true }).click();
+  const table = page.getByRole("table", { name: "Monthly workload — April 2026" });
   assert.deepEqual(await table.getByRole("row").allTextContents(), [
     "MetricIssuesCRs", "Opening Backlog21", "New Opened43", "Total Workload64",
     "Closed / Rejected22", "Closing Backlog42", "Carry Forward42",
@@ -239,7 +239,7 @@ test("the browser imports an Archer workbook and reviews the selected month's co
     ["2026-04-30 23:59:59", "02_Issue_In_Progress", "Archer Data", "14", "Added"]);
 
   await month.selectOption("2026-05");
-  const may = page.getByRole("table", { name: "Table 2 — May 2026" });
+  const may = page.getByRole("table", { name: "Monthly workload — May 2026" });
   assert.equal(await may.getByRole("row", { name: /New Opened/ }).textContent(), "New Opened01");
   assert.equal(await evidence.count(), 0);
 });
@@ -255,13 +255,13 @@ test("Table 2 displays numeric and unverified counts and downloads the selected 
     await month.selectOption(period);
     await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
     await page.getByRole("tab", { name: "Overview", exact: true }).click();
-    const summary = page.getByText("View workload details (Table 2)", { exact: true });
+    const summary = page.getByText("View workload details", { exact: true });
     if (!await summary.evaluate((element) => element.parentElement.open)) await summary.click();
-    const table = page.getByRole("table", { name: `Table 2 — ${monthLabel}` });
+    const table = page.getByRole("table", { name: `Monthly workload — ${monthLabel}` });
     await table.waitFor();
     await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "SLA", exact: true }).click();
-    await page.getByText(/Missing workbook columns for Table 3.*Severity, SLA Resolutions/).waitFor();
+    await page.getByText(/Missing workbook columns for SLA by severity.*Severity, SLA Resolutions/).waitFor();
     await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
     const rows = [
@@ -302,9 +302,9 @@ test("Table 3 reviews contributing rows and SLA shares for the selected month", 
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "SLA", exact: true }).click();
-  const april = page.getByRole("region", { name: /Table 3.*April 2026/ });
-  await april.getByText("View SLA details (Table 3)", { exact: true }).click();
-  const table = april.getByRole("table", { name: /Table 3/ });
+  const april = page.getByRole("region", { name: /SLA by severity.*April 2026/ });
+  await april.getByText("View SLA details", { exact: true }).click();
+  const table = april.getByRole("table", { name: /SLA by severity/ });
   const grandTotal = table.getByRole("row", { name: /^Grand Total/ });
   assert.deepEqual(await grandTotal.getByRole("cell").allTextContents(), ["-", "3", "1", "2", "33.33%", "66.67%"]);
 
@@ -324,8 +324,8 @@ test("Table 3 reviews contributing rows and SLA shares for the selected month", 
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
-  await page.getByText("View SLA details (Table 3)", { exact: true }).click();
-  const may = page.getByRole("table", { name: /Table 3.*May 2026/ });
+  await page.getByText("View SLA details", { exact: true }).click();
+  const may = page.getByRole("table", { name: /SLA by severity.*May 2026/ });
   assert.deepEqual(
     await may.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
     ["-", "0", "0", "0", "-", "-"],
@@ -351,9 +351,9 @@ test("Table 4 traces issues by company for the selected month", async (t) => {
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Company", exact: true }).click();
-  const april = page.getByRole("region", { name: /Table 4.*April 2026/ });
-  await april.getByText("View company details (Table 4)", { exact: true }).click();
-  const table = april.getByRole("table", { name: /Table 4/ });
+  const april = page.getByRole("region", { name: /Issues by company — April 2026/ });
+  await april.getByText("View company details", { exact: true }).click();
+  const table = april.getByRole("table", { name: /Issues by company/ });
   await table.waitFor();
   const grandTotal = table.getByRole("row", { name: /^Grand Total/ });
   assert.deepEqual(await grandTotal.getByRole("cell").allTextContents(), ["3", "2", "66.67%", "1", "33.33%"]);
@@ -368,8 +368,8 @@ test("Table 4 traces issues by company for the selected month", async (t) => {
   assert.equal((await downloadPdf(page, "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
-  await page.getByText("View company details (Table 4)", { exact: true }).click();
-  const may = page.getByRole("table", { name: /Table 4.*May 2026/ });
+  await page.getByText("View company details", { exact: true }).click();
+  const may = page.getByRole("table", { name: /Issues by company — May 2026/ });
   await may.waitFor();
   assert.deepEqual(await may.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
     ["0", "0", "-", "0", "-"]);
@@ -383,7 +383,7 @@ test("Table 4 traces issues by company for the selected month", async (t) => {
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Company", exact: true }).click();
-  await page.getByText(/Missing workbook column for Table 4.*Company/).waitFor();
+  await page.getByText(/Missing workbook column for Issues by company.*Company/).waitFor();
 });
 
 test("Table 5 traces severity counts without requiring SLA columns", async (t) => {
@@ -406,15 +406,15 @@ test("Table 5 traces severity counts without requiring SLA columns", async (t) =
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Severity", exact: true }).click();
-  const april = page.getByRole("region", { name: /Table 5.*April 2026/ });
-  await april.getByText("View severity details (Table 5)", { exact: true }).click();
-  const table = april.getByRole("table", { name: /Table 5/ });
+  const april = page.getByRole("region", { name: /Issue status by severity.*April 2026/ });
+  await april.getByText("View severity details", { exact: true }).click();
+  const table = april.getByRole("table", { name: /Issue status by severity/ });
   await table.waitFor();
   assert.deepEqual(await table.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
     ["2", "40%", "1", "20%"]);
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "SLA", exact: true }).click();
-  await page.getByText(/Missing workbook columns for Table 3 \(SLA Resolutions\)/).waitFor();
+  await page.getByText(/Missing workbook columns for SLA by severity \(SLA Resolutions\)/).waitFor();
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Severity", exact: true }).click();
 
@@ -432,8 +432,8 @@ test("Table 5 traces severity counts without requiring SLA columns", async (t) =
   assert.equal((await downloadPdf(page, "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
-  await page.getByText("View severity details (Table 5)", { exact: true }).click();
-  const may = page.getByRole("table", { name: /Table 5.*May 2026/ });
+  await page.getByText("View severity details", { exact: true }).click();
+  const may = page.getByRole("table", { name: /Issue status by severity.*May 2026/ });
   await may.waitFor();
   assert.deepEqual(await may.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
     ["0", "-", "0", "-"]);
@@ -447,7 +447,7 @@ test("Table 5 traces severity counts without requiring SLA columns", async (t) =
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Severity", exact: true }).click();
-  await page.getByText(/Missing workbook column for Table 5 \(Severity\)/).waitFor();
+  await page.getByText(/Missing workbook column for Issue status by severity \(Severity\)/).waitFor();
 });
 
 test("Table 6 traces defect type counts and sends composite and excluded codes to review", async (t) => {
@@ -475,9 +475,9 @@ test("Table 6 traces defect type counts and sends composite and excluded codes t
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Defect Type", exact: true }).click();
-  const april = page.getByRole("region", { name: /Table 6.*April 2026/ });
-  await april.getByText("View defect type details (Table 6)", { exact: true }).click();
-  const table = april.getByRole("table", { name: /Table 6/ });
+  const april = page.getByRole("region", { name: /Issue status by defect type.*April 2026/ });
+  await april.getByText("View defect type details", { exact: true }).click();
+  const table = april.getByRole("table", { name: /Issue status by defect type/ });
   await table.waitFor();
   assert.equal(await table.getByRole("rowheader").count(), 18);
   assert.deepEqual(await table.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
@@ -500,8 +500,8 @@ test("Table 6 traces defect type counts and sends composite and excluded codes t
   assert.equal((await downloadPdf(page, "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
-  await page.getByText("View defect type details (Table 6)", { exact: true }).click();
-  const may = page.getByRole("table", { name: /Table 6.*May 2026/ });
+  await page.getByText("View defect type details", { exact: true }).click();
+  const may = page.getByRole("table", { name: /Issue status by defect type.*May 2026/ });
   await may.waitFor();
   assert.deepEqual(await may.getByRole("row", { name: /^Grand Total/ }).getByRole("cell").allTextContents(),
     ["0", "-", "0", "-"]);
@@ -515,7 +515,7 @@ test("Table 6 traces defect type counts and sends composite and excluded codes t
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Defect Type", exact: true }).click();
-  await page.getByText(/Missing workbook column for Table 6 \(Defect Type\)/).waitFor();
+  await page.getByText(/Missing workbook column for Issue status by defect type \(Defect Type\)/).waitFor();
 });
 
 test("Table 7 traces company and severity counts, their totals, and unmatched rows", async (t) => {
@@ -538,13 +538,13 @@ test("Table 7 traces company and severity counts, their totals, and unmatched ro
   await month.selectOption("2026-04");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Company", exact: true }).click();
-  const april = page.getByRole("region", { name: /Table 7.*April 2026/ });
-  const table = april.getByRole("table", { name: /Table 7/ });
+  const april = page.getByRole("region", { name: /Issues by company and severity.*April 2026/ });
+  const table = april.getByRole("table", { name: /Issues by company and severity/ });
   await table.waitFor();
   assert.deepEqual(await table.getByRole("rowheader").allTextContents(), ["Entity A", "Entity B", "Unassigned", "Grand Total"]);
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "SLA", exact: true }).click();
-  await page.getByText(/Missing workbook columns for Table 3 \(SLA Resolutions\)/).waitFor();
+  await page.getByText(/Missing workbook columns for SLA by severity \(SLA Resolutions\)/).waitFor();
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Company", exact: true }).click();
 
@@ -563,7 +563,7 @@ test("Table 7 traces company and severity counts, their totals, and unmatched ro
   assert.equal((await downloadPdf(page, "2026-04")).subarray(0, 5).toString(), "%PDF-");
 
   await month.selectOption("2026-05");
-  const may = page.getByRole("table", { name: /Table 7.*May 2026/ });
+  const may = page.getByRole("table", { name: /Issues by company and severity.*May 2026/ });
   await may.waitFor();
   assert.deepEqual(await may.getByRole("rowheader").allTextContents(), ["Grand Total"]);
   assert.deepEqual(await may.getByRole("cell").allTextContents(), Array(6).fill("0"));
@@ -578,7 +578,7 @@ test("Table 7 traces company and severity counts, their totals, and unmatched ro
     await month.selectOption("2026-04");
     await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
   await page.getByRole("tab", { name: "Company", exact: true }).click();
-    const message = `Missing workbook ${removed.length === 1 ? "column" : "columns"} for Table 7 (${expected}).`;
+    const message = `Missing workbook ${removed.length === 1 ? "column" : "columns"} for Issues by company and severity (${expected}).`;
     await page.getByText(message, { exact: true }).waitFor();
   }
 });
@@ -604,8 +604,8 @@ test("ambiguous Archer text dates require a date order before calculating or dow
   await order.selectOption("dayFirst");
   await month.selectOption("2026-06");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View workload details (Table 2)", { exact: true }).click();
-  const june = page.getByRole("table", { name: "Table 2 — June 2026" });
+  await page.getByText("View workload details", { exact: true }).click();
+  const june = page.getByRole("table", { name: "Monthly workload — June 2026" });
   await june.getByRole("button", { name: "Closed / Rejected, Issues: 2" }).click();
   const evidence = page.getByRole("region", { name: "Closed / Rejected — Issues" });
   const issue = evidence.getByRole("row", { name: /AMB-I/ });
@@ -613,7 +613,7 @@ test("ambiguous Archer text dates require a date order before calculating or dow
   assert.equal(await june.getByRole("row", { name: /Closed \/ Rejected/ }).textContent(), "Closed / Rejected21");
 
   await month.selectOption("2026-07");
-  const july = page.getByRole("table", { name: "Table 2 — July 2026" });
+  const july = page.getByRole("table", { name: "Monthly workload — July 2026" });
   assert.equal(await july.getByRole("row", { name: /Opening Backlog/ }).textContent(), "Opening Backlog00");
 
   await order.selectOption("monthFirst");
@@ -621,8 +621,8 @@ test("ambiguous Archer text dates require a date order before calculating or dow
   assert.equal(await page.getByRole("button", { name: /Download (PDF|XLSX)/ }).count(), 0);
   await month.selectOption("2026-08");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View workload details (Table 2)", { exact: true }).click();
-  const august = page.getByRole("table", { name: "Table 2 — August 2026" });
+  await page.getByText("View workload details", { exact: true }).click();
+  const august = page.getByRole("table", { name: "Monthly workload — August 2026" });
   await august.getByRole("button", { name: "Closed / Rejected, Issues: 1" }).click();
   assert.equal(await issue.getByRole("cell").first().textContent(), "2026-08-06 21:05:00");
   assert.equal(await august.getByRole("row", { name: /Closed \/ Rejected/ }).textContent(), "Closed / Rejected11");
@@ -633,7 +633,7 @@ test("ambiguous Archer text dates require a date order before calculating or dow
   await upload(page, { rows: [...rows, ["AMB-I", "2026-06-08", "Closed"]] });
   await month.selectOption("2026-06");
   await page.getByText("Review source data and AI analysis", { exact: true }).evaluate((summary) => { summary.parentElement.open = true; });
-  await page.getByText("View workload details (Table 2)", { exact: true }).click();
+  await page.getByText("View workload details", { exact: true }).click();
   assert.equal(await order.count(), 0);
   assert.equal(await june.getByRole("row", { name: /Closed \/ Rejected/ }).textContent(), "Closed / Rejected21");
 });

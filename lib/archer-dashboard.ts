@@ -3,6 +3,7 @@ import {
   archerUnverified,
   formatArcherMonth,
   formatArcherPercent,
+  formatArcherReportText,
   isArcherCr,
   type ArcherRecord,
   type ArcherReport,
@@ -15,7 +16,7 @@ export const dashboardMetrics = ["Opening Backlog", "New Opened", "Closed / Reje
 type RankedCount = { label: string; count: number };
 type StatusCounts = { label: string; closed: number; carry: number };
 export type ReportAnalysisResult = Extract<AnalysisResponse, { ok: true }>;
-export type DashboardInsight = { title: string; observation?: string; table2Summary?: string };
+export type DashboardInsight = { title: string; observation?: string; workloadSummary?: string };
 
 export interface ArcherDashboardData {
   period: string;
@@ -117,7 +118,7 @@ export function placeDashboardInsights(report: ArcherReport, result: ReportAnaly
     const tables = evidenceIds.map((id) => evidenceTables.get(id));
     const firstTable = tables.find((table) => table !== undefined);
     const section = firstTable === undefined ? undefined : sections.get(firstTable);
-    const insight = { title, observation: observation.replace(/\s+/g, " ").trim() };
+    const insight = { title, observation: formatArcherReportText(observation.replace(/\s+/g, " ").trim()) };
     if (section !== undefined) insights[section] ??= insight;
     if (section !== 2 && tables.includes(6)) secondaryDefectInsight ??= insight;
   }
@@ -129,7 +130,7 @@ export function placeDashboardInsights(report: ArcherReport, result: ReportAnaly
     const classified = (defectTotal?.closed.length ?? 0) + carry;
     if (classified > 0) {
       insights[2] = {
-        title: "Table 6 summary",
+        title: "Defect type summary",
         observation: `${carry} of ${classified} new Issues with a classified defect type were carried forward (${formatArcherPercent(carry / classified)}).`,
       };
     }
@@ -145,7 +146,7 @@ export function placeDashboardInsights(report: ArcherReport, result: ReportAnaly
   insights[0] = {
     title: "Report summary",
     ...insights[0],
-    table2Summary: ["Table 2", ...workloadSummary].join(" | "),
+    workloadSummary: workloadSummary.join(" | "),
   };
   return insights;
 }

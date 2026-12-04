@@ -2,16 +2,17 @@ import { useState } from "react";
 import { ArcherSourceCount, ArcherSourceRows } from "@/components/archer-source-rows";
 import {
   archerSlaHeaders,
-  archerSlaTitle,
+  archerReportSectionNames,
   formatArcherMonth,
   formatArcherPercent,
+  formatArcherReportText,
   type ArcherSourceEvidence,
   type ArcherSlaReport,
 } from "@/lib/archer-report";
 
 export function ArcherSlaTable({ sla, period }: { sla: ArcherSlaReport; period: string }) {
   const [evidence, setEvidence] = useState<ArcherSourceEvidence | null>(null);
-  const title = `${archerSlaTitle} — ${formatArcherMonth(period)}`;
+  const title = `${archerReportSectionNames[3]} — ${formatArcherMonth(period)}`;
   const total = sla.rows?.at(-1);
   const chartRows = sla.rows?.slice(0, -1).filter(({ totalIssues }) => totalIssues > 0) ?? [];
   const chartMax = Math.max(1, ...chartRows.map(({ totalIssues }) => totalIssues));
@@ -70,7 +71,7 @@ export function ArcherSlaTable({ sla, period }: { sla: ArcherSlaReport; period: 
         ))}
         {overviewNotes.map(({ text, evidence: source }) => (
           <div key={text} className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">
-            <p>{text}</p>
+            <p>{formatArcherReportText(text)}</p>
             {source && (
               <button
                 type="button"
@@ -87,7 +88,7 @@ export function ArcherSlaTable({ sla, period }: { sla: ArcherSlaReport; period: 
       </div>
       {sla.rows && (
         <details className="border-t border-slate-200">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:px-5">View SLA details (Table 3)</summary>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:px-5">View SLA details</summary>
           <div className="overflow-x-auto px-4 pb-2 sm:px-5">
             <table aria-label={title} className="w-full border-collapse text-sm">
               <thead className="bg-slate-100 text-slate-800">
@@ -121,7 +122,7 @@ export function ArcherSlaTable({ sla, period }: { sla: ArcherSlaReport; period: 
             </table>
           </div>
           <div className="space-y-2 px-4 pb-4 text-sm text-slate-600 sm:px-5">
-            {sla.notes.filter(({ evidence }) => !evidence).map(({ text }) => <p key={text}>{text}</p>)}
+            {sla.notes.filter(({ evidence }) => !evidence).map(({ text }) => <p key={text}>{formatArcherReportText(text)}</p>)}
           </div>
         </details>
       )}
